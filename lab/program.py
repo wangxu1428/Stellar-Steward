@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import shutil
 
-from . import attrition, crisis, doctrine, fleet, observer, parity, progress
+from . import advisor, attrition, crisis, doctrine, fleet, observer, parity, progress
 from .queueing import TEMPLATES
 from .saveinfo import inspect_save
 
@@ -132,6 +132,7 @@ def _events(tag,template,controller):
 }}"""]
     trial=doctrine.doctrine_effect(tag,controller) if controller in doctrine.BRANCHES else ''
     measure='\n'.join([fleet.measurement_effect(tag),parity.parity_effect(tag),trial,progress.progress_effect(tag)])
+    if controller=='advisor':measure+='\n'+advisor.advisor_effect()
     op='country_event = { id = sstobs.1 }\n'+measure+'\n'+log('OPEN')
     if template=='smoke':op+='\ncountry_event = { id = sstcr.1 }'
     output.append(event(2,op))
@@ -224,6 +225,11 @@ show_startup_game_info="Corona Borealis v4.6"
         policy={'budget':build_policy(game,folder),'tech':build_tech_policy(game,folder)}
     if params['controller']=='advisor':
         _copy_steward(steward,mods)
+        pages,spec=advisor.build_advisor(mods/'stellar_steward',tag)
+        if spec['missing'] or max(spec['depth'].values())>=5:
+            raise ValueError('Incomplete or unsafe advisor program')
+        for fn,body in pages.items():
+            _write(folder/fn,body)
         mods_on.append('mod/stellar_steward.mod')
     if template in ('smoke','contingency'):
         crisis.build_crisis(mods,run_id=tag,smoke=template=='smoke')
@@ -234,6 +240,7 @@ show_startup_game_info="Corona Borealis v4.6"
     config={'template':template,'params':params,'run_id':tag,'start':start,'stop':stop,
             'profile_hash':fingerprint(mods),'checkpoint_dates':list(map(date,checkpoints)),
             'baseline_info':info,'program_version':1,'policy':policy}
+    if params['controller']=='advisor':config['advisor']=spec
     _write(profile/'plan.json',json.dumps(config,indent=2))
     return config
 

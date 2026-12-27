@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import attrition, crisis, doctrine, fleet, observer, parity, program, progress, reconcile
+from . import advisor, attrition, crisis, doctrine, fleet, observer, parity, program, progress, reconcile
 from .runner import digest, local
 from .saveinfo import inspect_save
 
@@ -178,6 +178,16 @@ def _evidence(profile):
                  'Unsettled forecast changed')
         predictions.pop()
     session['attrition']=events
+    if 'exit_code' in session and session['closure']!='stopped_after_grace':
+        _require(session['exit_code']==0,'Game exited abnormally')
+    session['advisor']=[]
+    if 'advisor' in plan:
+        spec=plan['advisor']
+        _require(plan['params']['controller']=='advisor' and not spec['missing'],'Incomplete advisor')
+        rows=advisor.parse_advisor_series(text,plan['run_id'],spec)
+        _require([x['date'] for x in rows]==[x['date'] for x in stages]
+                 and all(x['clean'] and not x['missing'] for x in rows),'Advisor coverage incomplete')
+        session['advisor']=rows
     pressure=None
     if not loss or 'SSTCR|' in text:pressure=_pressure(text,plan)
     if loss and pressure:
@@ -193,7 +203,9 @@ def audit(profile,*,fixtures=True):
     history=_timeline(frames,fleets,stages)
     milestones=[r for r in history if program.day(r['date'])%3600==0 or r in (history[0],history[-1])]
     err=local(profile/'logs/error.log').read_text('utf8',errors='replace')
-    suspect=sum(bool(re.search(r'(?i)sst(?:ew|lab|obs|cr|progress|[_.])|stellar_steward',line)) for line in err.splitlines())
+    suspect=sum(bool(re.search(r'(?i)sst(?:ew|lab|obs|adv|cr|progress|attrition|parity|doctrine|[_.])|stellar_steward',line)) for line in err.splitlines())
+    if plan['params']['controller']=='advisor':
+        _require(session['advisor'] and not suspect,'Advisor failed engine validation')
     active=sorted({k for row in diffs for k in row['active']})
     return dict(run_id=plan['run_id'],template=plan['template'],controller=plan['params']['controller'],
                 build=meta['build'],baseline=plan['params']['baseline'],random=plan['params']['random'],
@@ -201,6 +213,7 @@ def audit(profile,*,fixtures=True):
                 seconds=session['elapsed'],seconds_to_open=session['markers'][1]['seconds'],
                 late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
                 error_lines=len(err.splitlines()),script_alerts=suspect,
+                advisor=session['advisor'],closure=session.get('closure'),exit_code=session.get('exit_code'),
                 active_difficulty_modifiers=active,unknown_difficulty_rows=sum(bool(x['unknown']) for x in diffs),
                 loss_date=session.get('loss'),last_date=frames[-1]['date'],
                 attrition=dict(Counter(event['kind'] for event in session['attrition'])),
@@ -212,16 +225,33 @@ def audit(profile,*,fixtures=True):
 
 
 def compare(left,right,*,fixtures=None):
-    a,b=(_evidence(local(p,directory=True)) for p in (left,right))
+    paths=[local(p,directory=True) for p in (left,right)]
+    def receipts():return [digest(local(p/'logs/game.log')) for p in paths]
+    before=receipts()
+    a,b=map(_evidence,paths)
+    _require(before==receipts(),'Changing logs cannot be paired')
     for k in ('template','start','stop'):
         _require(a[0][k]==b[0][k],'Different scenarios')
     _require(a[0]['params']['replicate']==b[0]['params']['replicate'],'Different replicates')
-    report=reconcile.compare_ab(a[2],b[2],a[6],b[6],predictions_a=a[7],predictions_b=b[7],fixture_dir=fixtures)
+    # Both complete trajectories remain on disk. A run that ends in
+    # destruction may have fewer records. Only compare common settlements
+    # and matching annual measurements, never carry a lost state forward.
+    n=min(len(a[2]),len(b[2]))
+    _require(n>=2,'No shared interval')
+    report=reconcile.compare_ab(a[2][:n],b[2][:n],a[6],b[6],
+                                predictions_a=a[7][:n-1],predictions_b=b[7][:n-1],fixture_dir=fixtures)
+    milestones=[(u,v,s,t) for u,v,s,t in zip(a[3],b[3],a[5],b[5])
+                if u['date']==v['date']==s['date']==t['date'] and u['date']<=a[2][n-1]['date']]
+    _require(milestones,'No matched annual observation')
+    u,v,s,t=milestones[-1]
     hashes=dict(player_sha256=a[6]['seed'],automated_sha256=b[6]['seed'])
     difficulty=[parity.compare_parity(x,y,**hashes)['status'] for x,y in zip(a[4],b[4])]
     return dict(baseline=hashes['player_sha256'],from_controller=a[0]['params']['controller'],
+                from_log_hash=before[0],to_log_hash=before[1],paired_through=a[2][n-1]['date'],
+                final_comparison_date=u['date'],censored=bool(a[1].get('loss') or b[1].get('loss')),
+                losses=[q[1].get('loss') for q in (a,b)],
                 to_controller=b[0]['params']['controller'],compared=report['compared'],failed=report['failed'],
                 first_two_difficulty=difficulty[:2],difficulty_summary=dict(Counter(difficulty)),
                 matched_input=True,random_stream_identity_proven=False,causal_effect_proven=False,
-                final_mobile_difference=b[3][-1]['total']-a[3][-1]['total'],
-                final_tech_difference=b[5][-1]['values']['num_researched_techs']-a[5][-1]['values']['num_researched_techs'])
+                final_mobile_difference=v['total']-u['total'],
+                final_tech_difference=t['values']['num_researched_techs']-s['values']['num_researched_techs'])

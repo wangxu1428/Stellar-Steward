@@ -291,6 +291,7 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
             journal.read()
             write(profile/'session.json',dict(complete=journal.done,loss=journal.loss,last=journal.last,phase=journal.phase,
                     markers=journal.markers,observations=journal.seen,late=journal.late,closure=reason,
+                    exit_code=process.poll() if process is not None else None,
                     elapsed=round(time.monotonic()-elapsed,3),closed=utc()))
         if not (profile/'logs/system.log').is_file():raise ExperimentError('Missing isolated system log')
         if heartbeat is not None:heartbeat()

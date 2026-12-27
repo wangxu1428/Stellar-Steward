@@ -88,6 +88,46 @@ class LabProgram(unittest.TestCase):
         self.assertIn('days_passed = 18000',program._events('k','contingency','native'))
         self.assertNotIn('sstcr.1',program._events('k','joint','native'))
 
+    def test_advisor_executes_only_during_checkpoint(self):
+        from lab.test_advisor import sample as pages,logs as page_log
+        dest=self.base/'stellar_steward'
+        for name,data in zip(('events/sst_steward_events.txt','common/scripted_effects/sst_joint11.txt',
+                              'descriptor.mod'),(*pages(),'name="local fixture"')):
+            program._write(dest/name,data)
+        trial=self.params|dict(controller='advisor')
+        class Completed:
+            pid=1
+            def poll(self):return 0
+        def feed(journal,*args,**kwargs):
+            logs=journal.profile/'logs'
+            logs.mkdir()
+            body=log('check')
+            script=next((journal.profile/'mod').glob('*/events/sstadv_events.txt'))
+            entry=script.with_name('sstlab_events.txt').read_text('utf8')
+            self.assertEqual(entry.count('id = sstadv.1'),3)
+            for name,date in [('OPEN','2200.1.1'),('END','2200.3.1')]:
+                prefix='SSTLAB|1|check|'+name+'|'
+                reading=page_log({'events/sstadv_events.txt':script.read_text('utf8')},date)
+                body=body.replace(prefix,reading+'\n'+prefix)
+            (logs/'game.log').write_text(body,encoding='utf8')
+            (logs/'error.log').touch()
+            (logs/'system.log').write_text('synthetic')
+            journal.read()
+        with patch.object(runner,'_ensure_idle'),patch.object(runner,'_start',return_value=Completed()),\
+             patch.object(runner.Journal,'wait',feed):
+            result=runner.execute(self.node,'steady',trial,tag='check',steward=dest)
+        self.assertEqual(len(result['advisor']),2)
+        self.assertEqual(len(result['advisor'][1]['pages']),7)
+        self.assertNotIn('sstadv',program._events('check','steady','passive'))
+        path=self.node/'profiles/check'
+        (path/'logs/error.log').write_text('Invalid effect events/sstadv_events.txt')
+        with self.assertRaisesRegex(ValueError,'engine validation'):audit.audit(path)
+        (path/'logs/error.log').write_text('')
+        logpath=path/'logs/game.log'
+        original=logpath.read_text('utf8')
+        logpath.write_text('\n'.join(x for x in original.splitlines() if not ('SSTADV|' in x and '2200.3.1' in x)))
+        with self.assertRaisesRegex(ValueError,'coverage'):audit.audit(path)
+
     def test_calendar_and_setup(self):
         for x in (0,1,29,30,31,359,360,17999,18000,72000):
             self.assertEqual(program.day(program.date(x)),x)
@@ -165,6 +205,22 @@ class LabProgram(unittest.TestCase):
         self.assertFalse(result['certified'])
         self.assertIsNone(result['pressure'])
         p=self.node/'profiles/lost'
+        def complete(journal,*args,**kwargs):
+            logs=journal.profile/'logs'
+            logs.mkdir()
+            (logs/'game.log').write_text(log('alive'),encoding='utf8')
+            (logs/'error.log').touch()
+            (logs/'system.log').write_text('synthetic')
+            journal.read()
+        with patch.object(runner,'_ensure_idle'),patch.object(runner,'_start',return_value=Completed()),\
+             patch.object(runner.Journal,'wait',complete):
+            runner.execute(self.node,'steady',self.params,tag='alive')
+        pair=audit.compare(p,self.node/'profiles/alive')
+        self.assertTrue(pair['censored'])
+        self.assertEqual(pair['losses'],['2200.02.07',None])
+        self.assertEqual(pair['paired_through'],'2200.02.01')
+        self.assertEqual(pair['compared'],14)
+        self.assertEqual(pair['final_comparison_date'],'2200.01.01')
         f=p/'logs/game.log'
         f.write_text(f.read_text().replace('END_LOSS','OWNERLESS'))
         with self.assertRaises(ValueError):audit.audit(p)
@@ -192,7 +248,16 @@ class LabProgram(unittest.TestCase):
         a=self.node/'profiles/alpha'
         self.assertEqual(audit.audit(a),result)
         execute('beta')
-        self.assertEqual(audit.compare(a,self.node/'profiles/beta')['failed'],0)
+        paired=audit.compare(a,self.node/'profiles/beta')
+        self.assertEqual(paired['failed'],0)
+        self.assertEqual(paired['from_log_hash'],result['log_hash'])
+        self.assertEqual(paired['paired_through'],'2200.03.01')
+        self.assertFalse(paired['censored'])
+        session=a/'session.json'
+        data=session.read_bytes()
+        session.write_text(json.dumps(json.loads(data)|{'exit_code':3221225477}))
+        with self.assertRaisesRegex(ValueError,'abnormally'):audit.audit(a)
+        session.write_bytes(data)
         (a/'commands_at_date.txt').write_text('unplanned')
         with self.assertRaises(ValueError):audit.audit(a)
 
