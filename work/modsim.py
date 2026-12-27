@@ -9,12 +9,15 @@ class Run:
         self.d.update(num_active_tenets=0,custodian=False)
         self.d.update(scenario);self.m={}
     def complexval(self,k,params):
+        if k=='num_assigned_jobs':return self.d.get('jobs',{}).get(get(params,'job'),0)
         if k=='count_starbase_modules':return self.d.get('modules',{}).get(get(params,'type'),0)
         if k=='num_districts':return self.d[k]
         kind={'resource_income_compare':'flow','resource_stockpile_compare':'stock','market_resource_price':'price','get_tenet_tier':'tier'}[k]
         return self.d.get(kind+'_'+(get(params,'resource') or get(params,'tenet')),0)
     def val(self,v):
         if v.startswith('prev.'):v=v[5:]
+        if v.startswith('leader.trigger:'):return self.d['leader'][v.split(':')[-1]]
+        if v=='trigger:empire_sprawl_over_cap':return max(0,self.d['empire_size']-100)
         if v.startswith('owner.'):v=v[6:]
         if v.startswith('modifier:'):return self.d.get(v,0)
         if v.startswith('trigger:'):return self.d[v[8:]]
@@ -34,6 +37,9 @@ class Run:
         return float(v)
     def test(self,o):return all(self.one(*a) for a in o)
     def one(self,k,op,v):
+        if k=='leader_class':return self.d.get(k)==v
+        if k=='leader':return bool(self.d.get('leader')) and Run(**self.d['leader']).test(v)
+        if k=='exists' and v=='leader':return bool(self.d.get('leader'))
         if k=='is_variable_set':return v in self.m
         if k=='fromfrom':return self.test(v)
         if k in ('is_ship_class','is_ship_size','is_megastructure_type'):return self.d.get(k)==v
@@ -71,13 +77,13 @@ class Run:
             elif k=='else':
                 assert last is not None
                 if not last:self.execute(v)
-            elif k in ('every_owned_starbase','every_owned_megastructure'):
+            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader'):
                 parent=self.d
                 for record in parent.get(k,[]):
                     self.d={**parent,**record}
-                    self.execute(v)
+                    if self.test(get(v,'limit',[])):self.execute(v)
                 self.d=parent
-            elif k=='root':self.execute(v)
+            elif k in ('root','owner'):self.execute(v)
             elif k=='clear_variable':self.m.pop(v,None)
             elif k in ('carrier_event','country_event'):pass
             elif k.startswith('sst_'):self.execute(group('scripted_effects')[k])

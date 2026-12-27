@@ -152,7 +152,7 @@ def reach(start):
         for k,op,v in flatten(ev[i]):
             if k in ('country_event','carrier_event'):todo.append(int(get(v,'id').split('.')[-1]))
     return visited
-assert reach(1)==set(range(1,15)) and reach(112)==set(range(107,115))
+assert reach(1)==set(range(1,15))|{16} and reach(112)==set(range(107,115))
 assert reach(201)==ship_pages
 from hulls import rejected,volley
 assert [plans[k].cost['alloys'] for k in plans]==[110,125,154,173,203,1035,1023,412,3519,3529,76,108,110,154,110,76]

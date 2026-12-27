@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/war08'
+stage=home/'tmp/routes09'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.8.0'
+version='0.9.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -279,6 +279,7 @@ render(1,'星球参谋 · 托管判断','Stellar Steward',conds,main,[
  B(3,L('sst_supply','供需与月单建议','Supply and monthly trades')),
  B(4,L('sst_empire','科研与殖民成本','Research and expansion')),
  B(5,L('sst_cost','传统与行星飞升','Tradition or ascension')),
+ B(16,L('sst_govern','本星总督 · 比较空闲人选','Governor alternatives')),
  close],'city_planet')
 bypass='has_carrier_flag = sst_bypass@owner'
 jobs='has_carrier_flag = sst_jobs@owner'
@@ -438,6 +439,7 @@ exec(compile((home/'scale.py').read_text(encoding='utf8'), 'scale.py','exec'))
 exec(compile((home/'routes.py').read_text(encoding='utf8'), 'routes.py','exec'))
 exec(compile((home/'blueprints.py').read_text(encoding='utf8'), 'blueprints.py','exec'))
 exec(compile((home/'war.py').read_text(encoding='utf8'),'war.py','exec'))
+exec(compile((home/'civil.py').read_text(encoding='utf8'),'civil.py','exec'))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
     emit('localisation/'+lang+'/sst_steward_l_'+lang+'.yml','l_'+lang+':\n'+'\n'.join(' '+k+':0 "'+v[i]+'"' for k,v in loc.items()),True)
