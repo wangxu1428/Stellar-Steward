@@ -97,14 +97,32 @@ for sapient in (False,True):
       [battleship('CARRIER_SAPIENT' if sapient else 'CARRIER_ADVANCED')],
       ('智能航母电脑。若有幽灵信号，改看先进版。' if sapient else '降为先进航母电脑，避开智能电脑依赖。')+'聚能电弧、两组高级舰载机、双点防，S 和 M 留空。穿透易受硬化克制。先对比现有船改装费用。',
       ('Sapient control. Switch to advanced under Ghost Signal.' if sapient else 'Advanced computer removes sapient dependency.')+' Focused arc, advanced wings and two PD. Empty S and M. Hardening hurts bypass. Check refit cost first.')
-def mauler(stage):
-    weapons=repeated('TORPEDO',1+(stage==3),'MANDIBLE_1')|repeated('SMALL_GUN',1+(stage>1),'BIO_FLAK_BATTERY_1')
+def mauler(stage,screen=False):
+    weapons=repeated('TORPEDO',1+(stage==3),'MANDIBLE_1')|repeated('SMALL_GUN',1+(stage>1),'BIO_POINT_DEFENCE_1' if screen else 'BIO_FLAK_BATTERY_1')
     tank=utilities('SMALL',*(['SMALL_BIO_ARMOR_1','SMALL_BIO_SHIELD_1']*stage))
     growth=f'MAULER_STAGE_{stage}_GROWTH_EMPTY' if stage<3 else 'GROWTH_EMPTY'
     core=['CORVETTE_BIO_'+['FISSION','FUSION','COLD_FUSION'][stage-1]+'_REACTOR','BIO_HYPER_DRIVE_1','BIO_SHIP_THRUSTER_1','BIOSHIP_SENSOR_1','BIO_COMBAT_COMPUTER_PICKET_DEFAULT',growth]
+    if screen:core[-2]='BIO_COMBAT_COMPUTER_PICKET_BASIC'
     return 'mauler_stage_'+str(stage),{'mid':(f'MAULER_STAGE_{stage}_picket',weapons|tank)},core
 plan('bio','哨戒颚蚁','Picket mauler',[mauler(j) for j in range(1,4)],
      '成长体按图用咬颚、倒刺炮和一甲一盾。后两阶段按同思路扩到两门防空、两对或三对防护，不加催熟组件。独立编队。预算只算成长体，导入需要三阶段科技。',
      'Initial mandible, barb, armor and shield. Later stages extrapolate with extra flak and defenses, no growth boosters. Keep separate. Budget covers stage one. Import requires all stages.')
+def escort(key,label,title,arms,chip,reason,en):
+    picket=arms[0].startswith('POINT_DEFENCE')
+    load={f'SMALL_GUN_0{i}':wp for i,wp in enumerate(arms,1)}
+    load.update(utilities('SMALL','SMALL_ARMOR_1','SMALL_ARMOR_1','SMALL_SHIELD_1'))
+    ship=standard('corvette',{'mid':('CORVETTE_MID_S2PD1' if picket else 'CORVETTE_MID_S3',load)},'FUSION' if key=='phase' else 'FISSION',chip+'_BASIC')
+    plan(key,label,title,[ship],reason,en)
+escort('screen','哨戒截弹护卫','Interceptor',['POINT_DEFENCE_1','SMALL_MASS_DRIVER_1','SMALL_RED_LASER'],'PICKET',
+    '一门点防加一动一能。优先截弹，牺牲一门主炮。敌人只打直射时，换成炮艇。','One point defense, one mass driver, one laser. Trade a gun for missile coverage.')
+escort('gun','近程直射护卫','Gunboat',['SMALL_MASS_DRIVER_1','SMALL_RED_LASER','SMALL_RED_LASER'],'PICKET',
+    '质量加速炮破盾，双红激光压甲。哨戒电脑增加追踪。适合近身攻击，接敌前会先挨打。','One driver, two lasers, picket tracking. Close the distance against long range opponents.')
+escort('phase','穿透护卫','Disruptor',['SMALL_DISRUPTOR_1']*3,'PICKET',
+    '三门裂解炮和聚变堆。先查目标硬化。低硬化时能绕过部分盾甲，但射程只有 30。','Three disruptors with fusion. Partial bypass loses value against hardening. Range 30.')
+escort('kite','炮击导弹护卫','Kiting missiles',['MISSILE_1']*3,'ARTILLERY',
+    '保留基型三导弹，改用炮击电脑。延长射程，失去蜂拥闪避。是否能拉开距离还取决于双方航速和接敌位置。','Three missiles with artillery control. More reach, less evasion. Speed and opening range matter.')
+plan('biop','截弹颚蚁','Anti-missile mauler',[mauler(j,True) for j in range(1,4)],
+     '咬颚不变，改用点防和初级哨戒电脑，优先处理导弹。对舰载机考虑原版倒刺炮。预算按成长体，导入检查全部阶段。',
+     'Keep mandibles and switch to point defense and basic picket control. Prefer barbs against fighters. Stage-one cost, all stages required.')
 if __name__=='__main__':
     for k,p in plans.items():print(k,p.cost,[v[1] for v in p.scores],p.req)

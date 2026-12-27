@@ -17,7 +17,7 @@ def branch(k):
     if k=='b1':s+=' NOR = { has_policy_flag = ai_outlawed '+' '.join(f'has_global_flag = ghost_signal_{i}_flag' for i in range(1,6))+' }'
     return s
 L('edict_sst_fleet_report','智能托管 · 舰船参谋','Stellar Steward · Ship advisor')
-L('edict_sst_fleet_report_desc','用本国科技与库存比较手工图纸。只有确认后才请求加入设计。','Compare handcrafted designs with current tech and stocks. Confirm to request a design.')
+L('edict_sst_fleet_report_desc','按科技和库存比较图纸，推演交战和补舰。确认后才请求加入设计。','Compare designs, battle scenarios and replacements. Confirm to request a design.')
 L('sst_fleet_read','预览设计与对敌方案。免费，一天后到期。','Preview plans and matchups. Free for one day.')
 emit('common/edicts/sst_blueprints.txt','''
 sst_fleet_report = {
@@ -39,6 +39,9 @@ cl=nav(203,'伏击、巡洋和据点防御','Ambush, cruisers and platforms')
 bb=nav(204,'战列舰与远程支援','Battleships and support')
 bi=nav(205,'生物舰、兽群与特殊舰','Bioships, fauna and special ships')
 ct=nav(206,'按对手选配置','Matchups')
+duels=nav(230,'交战推演 · 损失与补舰','Battle lab · Replacements')
+mixed=nav(227,'同预算混编 · 最大齐射','Mixed volley by budget')
+escorts=nav(226,'截弹、直射、穿透与风筝','Escort variants')
 overview='\\n\\n图纸会保留战术留空。查看成本和科技后，可单独确认加入本国设计。不会切换自动生成、升级舰队或花费库存。\\n算价未计帝国折扣和维护，数量为现有材料上限。'
 ov='\\n\\nIntentional gaps are kept. Preview and confirm one design at a time. No auto-design toggle, refit or spending. Counts are stock limits at base prices before modifiers and upkeep.'
 fleetpage(201,'智能托管 · 舰船参谋','Stellar Steward · Ship advisor',match_group([(t,z+overview,e+ov) for t,z,e in [
@@ -48,7 +51,7 @@ fleetpage(201,'智能托管 · 舰船参谋','Stellar Steward · Ship advisor',m
     (unlock('c1'),'本国已满足水晶动能航母巡洋的科技门槛。对中期普通敌人优先看它。','Crystal carrier tech met. Consider it for midgame opponents.'),
     (unlock('c0'),'先进航母电脑已就绪，可看不消耗水晶的巡洋方案。','Advanced carrier available. See the crystal-free variant.'),
     (unlock('m1'),'已能配蜂拥导弹护卫。遇密集点防先换战术。','Swarm corvette available. Change tactics against heavy PD.'),
-    ('always = yes','先看护卫或平台。预览会提示当前缺少的一项科技。','Start with corvettes or platforms. Preview shows a missing technology.')]]),[],[ms,cl,bb,bi,ct,close])
+    ('always = yes','先看护卫或平台。预览会提示当前缺少的一项科技。','Start with corvettes or platforms. Preview shows a missing technology.')]]),[],[duels,ms,cl,bb,bi,ct,close])
 # Equal-stock comparison. Rank the volley of an affordable whole fleet, not a single expensive hull.
 calc=[mathv('top',0),mathv('winner',0),mathv('stash','value:sst_stock_alloys'),mathv('reserve','value:sst_in_six_alloys'),
       Cond(check('reserve','<','sst_stash'),mathv('stash','sst_reserve')),low('stash'),'floor_variable = sst_stash']
@@ -64,7 +67,7 @@ for j in range(1,4):
     re_.append(f'T{j}   {cost} alloys   [Root.sst_{n}] ships   [Root.sst_{v}]')
 cz='预留半年缺口后可用 [Root.sst_stash] 合金。按目标闪避 60%、无拦截、基础命中与追踪估算。\\n导弹　单价　可造数　全队单轮期望\\n'+'\\n'.join(rz)+'\\n未解锁或材料不足计零。忽略指挥上限、加成、抵达时间与过量伤害。\\n'
 ce='[Root.sst_stash] alloys after 6 months of deficit reserves, 60% evasion, no PD. Tier, cost, affordable ships, fleet volley\\n'+'\\n'.join(re_)+'\\nZero if locked or unaffordable. No command cap, buffs, travel time or overkill.\\n'
-fleetpage(202,'蜂拥护卫 · 同预算齐射','Swarm volley by budget',[(check('winner','=',j),cz+(f'§G按齐射选 {j} 级。§!' if j else '当前没有可负担的已解锁方案。'),ce+(f'Best volley T{j}.' if j else 'No affordable unlocked option.')) for j in range(4)],calc,[link('m1'),link('m2'),link('m3'),fleetback,close])
+fleetpage(202,'蜂拥护卫 · 同预算齐射','Swarm volley by budget',[(check('winner','=',j),cz+(f'§G纯编齐射选 {j} 级。§!' if j else '当前没有可负担的已解锁方案。'),ce+(f'Best single tier T{j}.' if j else 'No affordable unlocked option.')) for j in range(4)],calc,[mixed,escorts,link('m1'),link('m2'),link('m3'),fleetback,close])
 fleetpage(203,'伏击、巡洋和据点','Ambush or area defense',(
     '§Y大型单体§!　隐形后贴近，用鱼雷开火。轻型版省合金，再生版适合连续出击。\\n§Y中期机动战§!　锁定先进航母电脑，靠侦察机拉开距离。没水晶就用常规甲。\\n§Y固定防线§!　对手有大量小艇和舰载机时再补防御平台。普通驱逐舰在参考图中没有成案，暂不导入。',
     'Ambush large targets from cloak. Repair saves return trips.\\nKite midgame threats with advanced carrier control. Use regular armor if crystals are scarce.\\nConsider platforms against small craft. No finished standard destroyer in the reference.'),[],[link(k) for k in ('f0','f1','c0','c1','pd')]+[fleetback,close])
@@ -73,7 +76,7 @@ fleetpage(204,'电弧航母与远程支援','Arc carriers and support',(
     'Arc carriers suit low hardening. The reference suggests considering artillery control above a 70% range bonus after swapping. This threshold is untested.\\nSapient import is blocked by Ghost Signal or an AI ban. Titans provide long fire support. Position Juggernauts for aura coverage.'),[],[link('b0'),link('b1'),ct,fleetback,close])
 fleetpage(205,'生物舰与特殊舰','Bioships and special hulls',(
     '§Y生物舰§!　颚蚁独立成队。孵后用航母电脑放风筝，刺蜂负责远程，织蛛先帮助其他舰发育。保留成长路线。\\n§Y太空兽群§!　小型晶体、变形虫、虚空虫按物种分队，先试航母电脑。\\n§Y威慑驱逐§!　可从能量与动能 1 比 7 试配，打索林再偏向能量。\\n仅颚蚁提供图纸。其余为原图战术建议。', 
-    'Separate maulers. Harbingers kite, stingers fire from range, weavers help growth.\\nSeparate small crystals, amoebas and voidworms by species. Test carrier control.\\nTry 1 energy to 7 kinetic on menacing destroyers. Shift to energy against Scourge. Only maulers have an import here.'),[],[link('bio'),ct,fleetback,close])
+    'Separate maulers. Harbingers kite, stingers fire from range, weavers help growth.\\nSeparate small crystals, amoebas and voidworms by species. Test carrier control.\\nTry 1 energy to 7 kinetic on menacing destroyers. Shift to energy against Scourge. Only maulers have an import here.'),[],[link('bio'),link('biop'),duels,ct,fleetback,close])
 def known_enemy(*types):
     return 'any_country = { has_communications = root OR = { '+' '.join('is_country_type = '+a for a in types)+' } }'
 ed=known_enemy('extradimensional','extradimensional_2','extradimensional_3')
@@ -90,6 +93,7 @@ fleetpage(207,'破盾、破甲与拦截','Layer damage and interception',(
 fleetpage(208,'硬化、幽灵信号与分队','Hardening and screening',(
     '§Y堕落帝国§!　硬化高时别只靠穿透。单独编组重火力，配屏卫攻站。\\n§Y肃正协议§!　先检查幽灵信号，考虑换掉智能电脑。对低硬化目标用电弧，诱饵与输出分开。\\n§Y机械女王§!　分批接战，避免主力一同承受范围伤害。\\n这些是战术提示，未读取敌舰实时装备。',
     'Fallen Empires can harden. Use heavy hitters and a separate screen.\\nContingency. Check Ghost Signal, downgrade sapient control and separate decoys. Try arcs against low hardening.\\nQueen. Stagger deployment to reduce area losses. No live enemy loadout read.'),[],[bb,ct,fleetback,close])
+exec(compile((home/'tactics.py').read_text(encoding='utf8'),'tactics.py','exec'))
 returnto={'m':ms,'c':cl,'p':cl,'f':cl,'b':bb}
 for k,p in plans.items():
     L(p.name,'参谋 · '+p.label,'SS '+p.title)
@@ -120,4 +124,5 @@ for k,p in plans.items():
     gate='is_ai = no '+unlock(k)+' NOT = { has_country_flag = '+p.flag+' }'
     action='create_ship_design = { design = '+p.name+' } add_ship_design = last_created_design set_country_flag = '+p.flag
     btn=B(0,L('sst_add_'+k,'确认加入 · '+p.label,'Add '+p.title),Cond(gate,action),gate)
-    fleetpage(preview[k],p.label,p.title,[(check('miss','=',j),z+zh,e+en) for j,zh,en in hints],calc,[btn,bi if p.bio else returnto[k[0]],fleetback,close])
+    dest=bi if p.bio else escorts if k in ('gun','kite','phase','screen') else returnto[k[0]]
+    fleetpage(preview[k],p.label,p.title,[(check('miss','=',j),z+zh,e+en) for j,zh,en in hints],calc,[btn,dest,duels,fleetback,close])

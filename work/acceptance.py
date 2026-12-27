@@ -155,9 +155,10 @@ def reach(start):
 assert reach(1)==set(range(1,15)) and reach(112)==set(range(107,115))
 assert reach(201)==ship_pages
 from hulls import rejected,volley
-assert [plans[k].cost['alloys'] for k in plans]==[110,125,154,173,203,1035,1023,412,3519,3529,76]
+assert [plans[k].cost['alloys'] for k in plans]==[110,125,154,173,203,1035,1023,412,3519,3529,76,108,110,154,110,76]
 assert plans['c1'].cost['rare_crystals']==4 and plans['b1'].cost['rare_crystals']==14.8 and plans['bio'].cost['food']==210
-assert [int(p.scores[0][1]) for p in plans.values()]==[10,4,20,45,75,150,140,60,17,7,12]
+assert [int(p.scores[0][1]) for p in plans.values()]==[10,4,20,45,75,150,140,60,17,7,12,10,10,20,10,7]
+assert plans['biop'].cost['food']==227.5 and [p[1] for p in plans['biop'].scores]==[7,12,14]
 assert rejected[0][1]==-5 and volley(1,.6,.5)==19.5
 for k,p in plans.items():
     sc=dict(uses_standard_ship_sizes=not p.bio,country_uses_bio_ships=p.bio,has_first_contact_dlc=True,has_biogenesis_dlc=True,has_technology=p.req,stock_alloys=100000,stock_rare_crystals=30,stock_food=210)
@@ -208,7 +209,7 @@ for stock in (0,109,110,124,125,153,154,220,250,309,462,1000,1050,50000):
         expectation=[0]+[round(stock//c*base*.65,2) if j<=tier else 0 for j,(c,base) in enumerate([(110,60),(125,79.5),(154,105)],1)]
         assert x['winner']==expectation.index(max(expectation)),(stock,tier,x)
         assert abs(max(expectation)-x['top'])<=.011
-print('Passed 11 blueprint round trips, per-tech lockouts, 56 fleet budgets, confirmation, stale state and duplicates')
+print('Passed 16 blueprint round trips, per-tech lockouts, 56 fleet budgets, confirmation, stale state and duplicates')
 gfx=read(game/'interface/eventpictures.gfx')
 for e in ev.values():assert '"'+get(e,'picture')+'"' in gfx
 assert not diff({'a':1},{'a':1}) and diff({'a':1},{'a':2})==['a']

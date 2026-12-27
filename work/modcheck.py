@@ -45,12 +45,12 @@ def group(k):
     return {key:v for f,o in mods.items() if f.startswith('common/'+k+'/') for key,op,v in o}
 sv=group('script_values');st=group('scripted_triggers');auto=group('colony_automation');exc=group('colony_automation_exceptions')
 ev={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_steward_events.txt'] if k in ('carrier_event','country_event')}
-assert set(ev)==set(range(1,15))|set(range(107,115))|set(range(201,209))|set(range(210,221)),ev.keys()
+assert set(ev)==set(range(1,15))|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246)),ev.keys()
 assert len(auto)==48 and len(exc)==7,(len(auto),len(exc))
 assert set(get(v,'category') for v in auto.values())=={'planet_automation_designation_construction'}
 assert not [k for k,op,v in flats if k.startswith(('set_ai_','clear_ai_')) or k in ['add_resource','add_building','add_district','destroy_building','remove_building','add_monthly_resource_mult','add_modifier','set_market_leader','add_pop','kill_pop','change_government','set_policy','remove_ship_design','refresh_auto_generated_ship_designs','create_ship','create_fleet','remove_country_flag']]
 designs=allv(mods['common/global_ship_designs/sst_designs.txt'],'ship_design')
-assert len(designs)==len(plans)==11
+assert len(designs)==len(plans)==16
 assert {get(d,'name') for d in designs}=={p.name for p in plans.values()}
 for k,p in plans.items():
     d=next(d for d in designs if get(d,'name')==p.name)
