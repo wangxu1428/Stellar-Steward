@@ -5,6 +5,9 @@
 !/README.md
 !/docs/
 !/research/
+!/lab/
+/lab/*
+!/lab/*.py
 !/work/
 /work/*
 *.pyc
