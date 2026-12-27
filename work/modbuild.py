@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/routes09'
+stage=home/'tmp/plan10'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.9.0'
+version='0.10.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -45,7 +45,7 @@ sst_six_growth = { base = 0 add = value:sst_growth mult = 6 }
 sst_total_districts = { base = 0 complex_trigger_modifier = { trigger = num_districts parameters = { type = any } mode = add } }
 ''']
 res=['energy','minerals','food','consumer_goods','alloys','volatile_motes','exotic_gases','rare_crystals','sr_living_metal','sr_zro','sr_dark_matter']
-for r in res+['unity','physics_research','society_research','engineering_research','trade']:
+for r in res+['influence','unity','physics_research','society_research','engineering_research','trade']:
     values.append(f'''sst_flow_{r} = {{
     base = 0
     complex_trigger_modifier = {{ trigger = resource_income_compare parameters = {{ resource = {r} }} mode = add }}
@@ -440,6 +440,7 @@ exec(compile((home/'routes.py').read_text(encoding='utf8'), 'routes.py','exec'))
 exec(compile((home/'blueprints.py').read_text(encoding='utf8'), 'blueprints.py','exec'))
 exec(compile((home/'war.py').read_text(encoding='utf8'),'war.py','exec'))
 exec(compile((home/'civil.py').read_text(encoding='utf8'),'civil.py','exec'))
+exec(compile((home/'planner10.py').read_text(encoding='utf8'),'planner10.py','exec'))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
     emit('localisation/'+lang+'/sst_steward_l_'+lang+'.yml','l_'+lang+':\n'+'\n'.join(' '+k+':0 "'+v[i]+'"' for k,v in loc.items()),True)

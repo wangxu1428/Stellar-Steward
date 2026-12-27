@@ -7,9 +7,10 @@ class Run:
     def __init__(self,**scenario):
         self.d=dict(empire_size=216,has_planetary_ascension_tier=0,num_planetary_ascension_tiers=0,num_ascension_perk_slots=3,num_owned_planets=3,controlled_systems=25,pop_amount=100000,num_districts=21,free_jobs=0,num_unemployed=0,free_amenities=25,free_housing=1000,organic_pops_last_month_growth=5,artificial_pops_last_month_growth=0,num_tradition_categories=0,owner=True,has_force_of_will_dlc=True,ideology=True,num_ascension_perks=2)
         self.d.update(num_active_tenets=0,custodian=False)
-        self.d.update(scenario);self.m={}
+        self.d.update(scenario);self.m={};self.targets={}
     def complexval(self,k,params):
         if k=='num_assigned_jobs':return self.d.get('jobs',{}).get(get(params,'job'),0)
+        if k=='free_jobs_of_type':return self.d.get('open_jobs',{}).get(get(params,'job'),0)
         if k=='count_starbase_modules':return self.d.get('modules',{}).get(get(params,'type'),0)
         if k=='num_districts':return self.d[k]
         kind={'resource_income_compare':'flow','resource_stockpile_compare':'stock','market_resource_price':'price','get_tenet_tier':'tier'}[k]
@@ -50,21 +51,25 @@ class Run:
         if k=='any_country':return any(Run(**c).test(v) for c in self.d.get('contacts',[]))
         if k=='is_country_type':return self.d.get('type')==v
         if k=='has_communications':return self.d.get('known',False)
-        if k in ['AND','owner','any_owned_pop_group','ideology']:return self.test(v)
+        if k=='solar_system':return Run(**self.d.get('solar_system',{})).test(v)
+        if k=='any_system_planet':return any(Run(**rec).test(v) for rec in self.d.get('any_system_planet',[]))
+        if k in ['AND','owner','any_owned_pop_group','ideology','federation','root']:return self.test(v)
         if k=='is_ideology_custodian':return self.d['custodian']
         if k in ['NOT','NAND']:return not self.test(v)
         if k in ['OR','NOR']:return any(self.one(*t) for t in v)==(k=='OR')
-        if k=='exists':return self.d[v]
+        if k=='exists' and v.startswith('event_target:'):return v[13:] in self.targets
+        if k=='exists':return self.d.get(v,False)
         if k in st:return self.test(st[k])==(v=='yes')
         if k.startswith('check_variable') or k in ('get_tenet_tier','resource_income_compare'):
             op,t=clause(v,'value')
             val=self.val(get(v,'which')) if k.startswith('check_variable') else self.complexval(k,v)
             return ops[op](val,self.val(t))
         if v in ['yes','no']:return bool(self.d.get(k,False))==(v=='yes')
-        if k in ('free_jobs','num_unemployed','free_housing','free_amenities','num_ascension_perks','num_tradition_categories','num_active_tenets'):
+        if k in ('has_loyalty','federation_cohesion'):return ops[op](self.d.get(k,0),self.val(v))
+        if k in ('sapient_pop_amount','free_jobs','num_unemployed','free_housing','free_amenities','num_ascension_perks','num_tradition_categories','num_active_tenets'):
             return ops[op](self.d[k],self.val(v))
         if k=='can_buy_on_market':return not self.d.get('no_market',False)
-        if k.startswith('has_') or k in ['uses_district_set','can_research_technology','can_work_specific_job']:
+        if k.startswith('has_') or k in ['uses_district_set','can_research_technology','can_work_specific_job','is_in_federation_with','is_guaranteeing']:
             return v in self.d.get(k,[])
         raise ValueError((k,v))
     def execute(self,o):
@@ -77,13 +82,14 @@ class Run:
             elif k=='else':
                 assert last is not None
                 if not last:self.execute(v)
-            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader'):
+            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_relation','every_subject'):
                 parent=self.d
                 for record in parent.get(k,[]):
                     self.d={**parent,**record}
                     if self.test(get(v,'limit',[])):self.execute(v)
                 self.d=parent
-            elif k in ('root','owner'):self.execute(v)
+            elif k in ('root','owner','prev','federation'):self.execute(v)
+            elif k=='save_event_target_as':self.targets[v]=self.d.get('name','unnamed')
             elif k=='clear_variable':self.m.pop(v,None)
             elif k in ('carrier_event','country_event'):pass
             elif k.startswith('sst_'):self.execute(group('scripted_effects')[k])
@@ -109,6 +115,7 @@ class Run:
                 if k=='set_variable':self.m[a]=b
                 else:self.m[a]={'multiply_variable':operator.mul,'divide_variable':operator.truediv,'change_variable':operator.add,'subtract_variable':operator.sub}[k](self.m[a],b)
     def page(self,i):
+        self.targets={}
         self.m={k:v for k,v in self.m.items() if k.startswith('ssw_')}
         self.execute(get(ev[i],'immediate'))
         descs=[v if isinstance(v,str) else get(v,'text') for v in allv(ev[i],'desc') if isinstance(v,str) or self.test(get(v,'trigger'))]

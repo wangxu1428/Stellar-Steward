@@ -53,6 +53,7 @@ w+=[mathv('after','sst_size',('-','sst_record')),mathv('reduced','sst_after',('-
     mathv('save','sst_nexttrad',('/','sst_tradmul'),('-',1),('*',-100)),rd('gain',2),rd('save',2)]
 link13=B(13,L('sst_growth','扩张门槛与惩罚','Growth and penalties'))
 link14=B(14,L('sst_combo','帮我配到人口零规模','Plan a zero-pop-size route'))
+plan_size_steps=[a.replace('owner = {','AND = {').replace('owner.','') for a in w]
 render(12,'本局优先方案 · 单项比较','Ranked options',rows,w,[link14,link13,link_choices,link_other,ret,close])
 g=size_model()+[mathv('space',100,('-','sst_size')),low('space'),
     mathv('future','sst_size',('+',10),('-',100)),low('future'),

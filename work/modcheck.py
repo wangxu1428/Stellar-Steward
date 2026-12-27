@@ -47,7 +47,7 @@ sv=group('script_values');st=group('scripted_triggers');auto=group('colony_autom
 ev={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_steward_events.txt'] if k in ('carrier_event','country_event')}
 hidden={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_war_book.txt'] if k=='country_event'}
 assert set(hidden)=={401,402}
-assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517)),ev.keys()
+assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517))|set(range(601,611))|set(range(621,625))|set(range(631,634))|set(range(641,644)),ev.keys()
 assert len(auto)==71 and len(exc)==7,(len(auto),len(exc))
 assert set(get(v,'category') for v in auto.values())=={'planet_automation_designation_construction'}
 assert not [k for k,op,v in flats if k.startswith(('set_ai_','clear_ai_')) or k in ['add_resource','add_building','add_district','destroy_building','remove_building','add_monthly_resource_mult','add_modifier','set_market_leader','add_pop','kill_pop','change_government','set_policy','remove_ship_design','refresh_auto_generated_ship_designs','create_ship','create_fleet','remove_country_flag']]
