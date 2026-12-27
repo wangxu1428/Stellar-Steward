@@ -12,7 +12,8 @@ from random import Random
 pages=set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644))
 assert pages<=reachable(601)
 assert {112,201,301,501,504,505,506,510,512,515,516}<=reachable(601)
-assert get(get(get(group('edicts')['sst_plan'],'effect'),'hidden_effect'),'country_event')==[('id','=','sstew.601')]
+assert get(get(get(group('edicts')['sst_plan'],'effect'),'hidden_effect'),'country_event')==[('id','=','sstew.701')]
+assert 601 in reachable(701) and 701 in reachable(601)
 assert all(not k.startswith(('add_','set_country_flag','enable_','activate_','assign_','create_')) for p in pages for k,_,_ in flatten(ev[p]))
 assert {v for p in pages for k,o,v in flatten(ev[p]) if k=='which' and isinstance(v,str) and v.startswith('ssw_plan_')}=={'ssw_plan_mode','ssw_plan_months'}
 assert len(tech10_rows)==47 and len({r['key'] for r in tech10_rows})==42

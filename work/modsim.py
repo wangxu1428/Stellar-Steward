@@ -82,7 +82,7 @@ class Run:
             elif k=='else':
                 assert last is not None
                 if not last:self.execute(v)
-            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_relation','every_subject'):
+            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_owned_pop_group','every_relation','every_subject'):
                 parent=self.d
                 for record in parent.get(k,[]):
                     self.d={**parent,**record}

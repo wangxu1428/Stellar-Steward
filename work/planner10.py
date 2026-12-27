@@ -1,5 +1,5 @@
 """Country-scope planner. Evaluated only on opening a report."""
-L('sst_plan_home','下一步做什么？','Next move')
+L('sst_plan_home','理论产能与其他参谋','Potential capacity and other reports')
 L('edict_sst_plan','智能托管 · 下一步做什么？','Stellar Steward · Next move')
 L('edict_sst_plan_desc','先保供应，再比较军备、科研、法令和巨构。按当前局势重算。','Check supplies, then compare military, research, policies and investments.')
 L('sst_plan_tip','免费推演。仅保存自选的目标和期限。交易与执行由你确认。','Free projection. Saves preferences only. All trades and actions are manual.')
@@ -8,7 +8,7 @@ emit('common/edicts/sst_plan.txt','''sst_plan = {
     icon = "GFX_edict_type_policy"
     resources = { category = edicts }
     potential = { is_ai = no }
-    effect = { custom_tooltip = sst_plan_tip hidden_effect = { country_event = { id = sstew.601 } } }
+    effect = { custom_tooltip = sst_plan_tip hidden_effect = { country_event = { id = sstew.701 } } }
     ai_weight = { weight = 0 }
 }''')
 def plan_prefs():
@@ -222,13 +222,13 @@ for j,(z,e,d,zc,ec) in enumerate(p10moves[1:],1):
         gate=p10eq('plan_first',j)+(' '+p10eq('bind',k) if j==7 else '')
         p10desc.append((gate,zh+'\\n\\n推演 [Root.sst_plan_months] 月　月单约 [Root.sst_pspending] 贸易额\\n先保供，再按目标比较。备选单独核算，执行后重算。',
                         en+'\\n\\n[Root.sst_plan_months] months   Orders ~[Root.sst_pspending] trade/mo\\nSupply first. Choose one option, then refresh.'))
-cpage(601,'下一步做什么？','Next move',p10desc,choose_plan(),p10opt+[nav(611,'前期连败，撑得住吗？','Early loss stress test'),p10mix,p10compare,p10links,p10set,close])
+cpage(601,'理论产能 · 假定岗位全部到位','Potential at full staffing',p10desc,choose_plan(),[B(701,'sst_joint_home')]+p10opt+[nav(611,'前期连败，撑得住吗？','Early loss stress test'),p10mix,p10compare,p10links,p10set,close])
 opt602=[]
 for a,(zh,en) in enumerate([('均衡','Balanced'),('科研','Research'),('战备','Military'),('传统和飞升','Traditions and ascension')]):
-    opt602.append(B(601,L('sst_goal_'+str(a),zh,en),'set_variable = { which = ssw_plan_mode value = '+str(a)+' }'))
+    opt602.append(B(701,L('sst_goal_'+str(a),zh,en),'set_variable = { which = ssw_plan_mode value = '+str(a)+' }'))
 for months in [60,120,240]:
-    opt602.append(B(601,L('sst_period_'+str(months),str(months)+' 个月',str(months)+' months'),'set_variable = { which = ssw_plan_months value = '+str(months)+' }'))
-cpage(602,'设定目标和期限','Planning preferences',[(p10mode(i),'当前为'+z+'，推演 [Root.sst_plan_months] 月。\\n\\n各目标都先处理已知断供和船坞瓶颈。均衡先看能回本的巨构，科研先看科技与最弱学科，战备先看持续补舰，传统先比较降规模。\\n每次修改一项并重算。','Current goal '+e+', [Root.sst_plan_months] months.\\nSupply and yard shortages take precedence. Then prefer investment, science, replacement or size relief respectively. Each change refreshes the plan.') for i,(z,e) in enumerate([('均衡','balanced'),('科研','research'),('战备','military'),('传统和飞升','traditions')])],plan_prefs(),opt602+[p10home,close])
+    opt602.append(B(701,L('sst_period_'+str(months),str(months)+' 个月',str(months)+' months'),'set_variable = { which = ssw_plan_months value = '+str(months)+' }'))
+cpage(602,'设定目标和期限','Planning preferences',[(p10mode(i),'当前为'+z+'，推演 [Root.sst_plan_months] 月。\\n\\n各目标都先处理已知断供和船坞瓶颈。均衡先看能回本的巨构，科研先看科技与最弱学科，战备先看持续补舰，传统先比较降规模。\\n每次修改一项并重算。','Current goal '+e+', [Root.sst_plan_months] months.\\nSupply and yard shortages take precedence. Then prefer investment, science, replacement or size relief respectively. Each change refreshes the plan.') for i,(z,e) in enumerate([('均衡','balanced'),('科研','research'),('战备','military'),('传统和飞升','traditions')])],plan_prefs(),opt602+[B(701,'sst_joint_home'),close])
 cash10=plan_cash()+[rd('end_'+r,1) for r in tracked+['unity']]+[rd(k,2) for k in ['pspending','pcash','pstart','pvalue','pleft','pdraw','plan_gap']]
 def ledger10(lang):
     names=(resources_zh+['凝聚力'],resources_en+['Unity'])[lang]

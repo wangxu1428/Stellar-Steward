@@ -47,7 +47,7 @@ sv=group('script_values');st=group('scripted_triggers');auto=group('colony_autom
 ev={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_steward_events.txt'] if k in ('carrier_event','country_event')}
 hidden={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_war_book.txt'] if k=='country_event'}
 assert set(hidden)=={401,402}
-assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517))|set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644)),ev.keys()
+assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517))|set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644))|set(range(701,705))|set(range(711,714))|set(range(721,724))|set(range(731,735)),ev.keys()
 assert len(auto)==71 and len(exc)==7,(len(auto),len(exc))
 assert set(get(v,'category') for v in auto.values())=={'planet_automation_designation_construction'}
 assert not [k for k,op,v in flats if k.startswith(('set_ai_','clear_ai_')) or k in ['add_resource','add_building','add_district','destroy_building','remove_building','add_monthly_resource_mult','add_modifier','set_market_leader','add_pop','kill_pop','change_government','set_policy','remove_ship_design','refresh_auto_generated_ship_designs','create_ship','create_fleet','remove_country_flag']]
@@ -86,6 +86,12 @@ for k,op,v in flats:
         assert (target in ev or target in hidden) and (target>100)==(k=='country_event'),(target,k)
     if isinstance(v,str) and 'value:sst_' in v:assert v.split(':')[-1] in sv,v
     if k=='should_ai_use_job_micro':assert v=='yes'
+def expand_joint(items,seen=()):
+    for k,op,a in items:
+        if k.startswith('sst_joint_calc_'):
+            assert a=='yes' and k not in seen
+            yield from expand_joint(group('scripted_effects')[k],seen+(k,))
+        else:yield (k,op,a)
 for f in root.rglob('*.yml'):
     assert f.read_bytes().startswith(b'\xef\xbb\xbf')
     strings=dict(re.findall(r'^ (\S+):0 "(.*)"$',read(f),re.M))
@@ -94,10 +100,11 @@ for f in root.rglob('*.yml'):
     for page,e in ev.items():
         assert get(e,'title') in strings
         for opt in allv(e,'option'):assert get(opt,'name') in strings
+        effect=list(expand_joint(get(e,'immediate')))
+        defined={get(a,'which') for k,op,a in flatten(effect) if k=='set_variable'}|{get(a,'variable') for k,op,a in flatten(effect) if k=='export_trigger_value_to_variable'}
         for desc in allv(e,'desc'):
             s=strings[desc if isinstance(desc,str) else get(desc,'text')]
             assert s.count('§!')*2==s.count('§'),s
-            defined={get(a,'which') for k,op,a in flatten(get(e,'immediate')) if k=='set_variable'}|{get(a,'variable') for k,op,a in flatten(get(e,'immediate')) if k=='export_trigger_value_to_variable'}
             assert not set(re.findall(r'\[Root\.(sst_\w+)\]',s))-defined
     assert len(strings)>60 and all(a in strings for a in ['edict_sst_empire_report','edict_sst_empire_report_desc','sst_read_tt'])
 for typ,req in [('buildings',{v for k,op,v in flats if k=='building'}),('districts',{x for k,op,v in flats if k=='prio_districts' for x in keys(v)}),('zones',{x for k,op,v in flats if k=='prio_zones' for x in keys(v)}),('traditions',{v for k,op,v in flats if k=='has_tradition'}),('pop_jobs',{v for k,op,v in flats if k=='job'})]:

@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/plan10'
+stage=home/'tmp/joint11'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.10.1'
+version='0.11.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -221,6 +221,16 @@ def rd(k,n=0):
     if not n:return 'round_variable = sst_'+k
     return f'multiply_variable = {{ which = sst_{k} value = {10**n} }} round_variable = sst_{k} divide_variable = {{ which = sst_{k} value = {10**n} }}'
 def block(body):return '\n'.join(body)
+_joint_defs={}
+def joint_effect(text):
+    # Reuse exact programs and common prefixes. Scripted effects keep the
+    # invoking country scope and do not schedule a monthly background job.
+    if text not in _joint_defs:
+        prefix=max((p for p in _joint_defs if text.startswith(p+'\n')),default='',key=len)
+        body=_joint_defs[prefix][0]+' = yes'+text[len(prefix):] if prefix else text
+        key='sst_joint_calc_'+str(len(_joint_defs))
+        _joint_defs[text]=(key,body)
+    return _joint_defs[text][0]+' = yes'
 def render(i,cn,en,desc,work,options,pic='engineering_research'):
     p='sstew.'+str(i)
     code=block(work)
@@ -229,6 +239,9 @@ def render(i,cn,en,desc,work,options,pic='engineering_research'):
     else:desc='\n'.join('desc = { trigger = { '+test+' } text = '+L(p+'.d'+str(j),zh,eng)+' }' for j,(test,zh,eng) in enumerate(desc))
     # Each page is refreshed on entry. Drop only the outgoing page's data before the next calculation.
     clear=' '.join('clear_variable = '+v for v in local)
+    if i>=700 and code and clear:
+        code=joint_effect(code)
+        clear=joint_effect(clear)
     opts=[o.replace('hidden_effect = {','hidden_effect = { '+clear,1) for o in options]
     events.append('\n'.join(['carrier_event = {','    id = '+p,'    title = '+L(p+'.title',cn,en),
         '    picture = GFX_evt_'+pic,'    is_triggered_only = yes','    trigger = { exists = owner owner = { is_ai = no } }',
@@ -441,6 +454,9 @@ exec(compile((home/'blueprints.py').read_text(encoding='utf8'), 'blueprints.py',
 exec(compile((home/'war.py').read_text(encoding='utf8'),'war.py','exec'))
 exec(compile((home/'civil.py').read_text(encoding='utf8'),'civil.py','exec'))
 exec(compile((home/'planner10.py').read_text(encoding='utf8'),'planner10.py','exec'))
+exec(compile((home/'joint11.py').read_text(encoding='utf8'),'joint11.py','exec'))
+exec(compile((home/'package11.py').read_text(encoding='utf8'),'package11.py','exec'))
+emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
     emit('localisation/'+lang+'/sst_steward_l_'+lang+'.yml','l_'+lang+':\n'+'\n'.join(' '+k+':0 "'+v[i]+'"' for k,v in loc.items()),True)
