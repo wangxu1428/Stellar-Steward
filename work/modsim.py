@@ -6,7 +6,8 @@ def clause(o,k):return next((op,v) for a,op,v in o if a==k)
 class Run:
     def __init__(self,**scenario):
         self.d=dict(empire_size=216,has_planetary_ascension_tier=0,num_planetary_ascension_tiers=0,num_ascension_perk_slots=3,num_owned_planets=3,controlled_systems=25,pop_amount=100000,num_districts=21,free_jobs=0,num_unemployed=0,free_amenities=25,free_housing=1000,organic_pops_last_month_growth=5,artificial_pops_last_month_growth=0,num_tradition_categories=0,owner=True,has_force_of_will_dlc=True,ideology=True,num_ascension_perks=2)
-        self.d.update(num_active_tenets=0,custodian=False,sapient_pop_amount=0)
+        self.d.update(num_active_tenets=0,custodian=False,sapient_pop_amount=0,
+                      max_naval_capacity=0,used_naval_capacity_integer=0)
         self.d.update(scenario);self.m={};self.targets={}
     def complexval(self,k,params):
         if k=='num_assigned_jobs':return self.d.get('jobs',{}).get(get(params,'job'),0)
@@ -38,6 +39,10 @@ class Run:
         return float(v)
     def test(self,o):return all(self.one(*a) for a in o)
     def one(self,k,op,v):
+        if k=='planet':return isinstance(self.d.get(k),dict) and Run(**self.d[k]).test(v)
+        if k=='has_holding':
+            assert get(v,'owner')=='owner.overlord'
+            return get(v,'holding') in self.d.get('overlord_holdings',[])
         if k=='is_researching_technology':return v in self.d.get(k,[])
         if k=='has_migration_control':return bool(self.d.get(k,False))==(get(v,'type')=='yes')
         if k in ('is_controlled_by','is_pop_category','is_planet_class'):return self.d.get(k)==v

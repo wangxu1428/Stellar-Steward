@@ -33,6 +33,14 @@ def groupassert():
             assert re.search(r'(?m)^'+k+r'\s*=\s*\{',src)
             if k!='irassian_naval_yards':
                 assert re.search(r'(?ms)^'+k+r'\s*=\s*\{(?:(?!^\}).)*starbase_shipyard_capacity_add\s*=\s*'+('1' if folder=='starbase_modules' else '2'),src)
+            if k.endswith('growth_chamber'):
+                gated=braces(braces(src,k),'triggered_station_modifier')
+                assert 'has_technology = tech_growth_chamber_2' in braces(gated,'potential')
+                assert int(field(gated,'starbase_shipyard_capacity_add'))==2
+    ring=braces(clean(c/'starbase_modules/00_orbital_ring_modules.txt'),'orbital_ring_shipyard')
+    bonus=braces(ring,'triggered_station_modifier')
+    assert 'holding = holding_orbital_assembly_complex' in braces(bonus,'potential')
+    assert int(field(bonus,'starbase_shipyard_capacity_add'))==1
     assert 'job_fabricator_add' in clean(c/'inline_scripts/jobs/zone_foundry_add.txt')
     assert 'alloys = 3' in clean(c/'inline_scripts/output/foundry_output.txt')
     for name,num in [('on_monthly_pulse_country',402),('on_ship_destroyed_victim',401)]:
@@ -141,9 +149,21 @@ for t,pid,speed,n,power in [('ruined',309,0,42,-13),('2',310,.67,42,7),('1',311,
     assert len(offered)==1
     r.choose(308,offered[0])
     z=r.page(pid);assert (z['upgrade'],z['post'],z['lefta'],z['leftf'])==(n,power,-4356,27500),(t,z)
-r=base(every_owned_starbase=[dict(modules={'shipyard':3},has_starbase_building=['irassian_naval_yards']),
+r=base(has_technology=['tech_growth_chamber_2'],
+       every_owned_starbase=[dict(modules={'shipyard':3},has_starbase_building=['irassian_naval_yards']),
        dict(modules={'orbital_ring_shipyard':2},has_starbase_building=['ring_growth_chamber'])])
 assert r.page(303)['local']==10
+for typ,chamber in [('shipyard','growth_chamber'),('orbital_ring_shipyard','ring_growth_chamber')]:
+    for upgraded in (False,True):
+        station=dict(modules={typ:2},has_starbase_building=[chamber])
+        calc=base(has_technology=['tech_growth_chamber_2'] if upgraded else [],
+                  every_owned_starbase=[station]).page(303)
+        assert calc['local']==2+2*upgraded,(typ,upgraded,calc['local'])
+for overlord,owned,expected in [(False,False,2),(True,False,2),(True,True,4)]:
+    station=dict(modules={'orbital_ring_shipyard':2},has_starbase_building=['irassian_naval_yards'],
+                 planet={'owner.overlord':overlord,'overlord_holdings':['holding_orbital_assembly_complex'] if owned else []})
+    assert base(every_owned_starbase=[station]).page(303)['local']==expected
+assert base(every_owned_starbase=[dict(modules={'beastport':4},has_starbase_building=['capital_yards'])]).page(303)['local']==2
 assert base(every_owned_starbase=[]).page(303)['short']==75
 from tactical_checks import runner
 for i in range(231,237):

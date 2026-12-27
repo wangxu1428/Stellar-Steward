@@ -87,9 +87,14 @@ def solvency():
 def capacity():
     base=[mathv(k,0) for k in ('local','mega','bonus','planned','wreck','nummega','yards','effective','short','extra','through','tier1','tier2','tier3','tierrestored')]
     station=['root = { '+inc('local','prev.value:sst_yards_here')+' }']
-    for obj in ['capital_yards','growth_chamber','ring_growth_chamber']:
-        station.append(Cond('has_starbase_building = '+obj,'root = { '+inc('local',2)+' }'))
-    station.append(Cond('has_starbase_building = irassian_naval_yards','root = { '+inc('local','prev.value:sst_yards_here')+' }'))
+    station.append(Cond('has_starbase_building = capital_yards','root = { '+inc('local',2)+' }'))
+    for obj in ('growth_chamber','ring_growth_chamber'):
+        station.append(Cond('has_starbase_building = '+obj+' owner = { has_technology = tech_growth_chamber_2 }',
+                            'root = { '+inc('local',2)+' }'))
+    # Only apply each per-module bonus to the module granting it.
+    station.append(Cond('has_starbase_building = irassian_naval_yards','root = { '+inc('local','prev.value:sst_yards_normal')+' }'))
+    station.append(Cond('exists = planet planet = { exists = owner.overlord has_holding = { holding = holding_orbital_assembly_complex owner = owner.overlord } }',
+                        'root = { '+inc('local','prev.value:sst_yards_ring')+' }'))
     base.append('every_owned_starbase = { '+block(station)+' }')
     stages=[]
     for t,slots,pct in [('1',5,33),('2',10,67),('3',20,100),('restored',20,100)]:

@@ -27,6 +27,8 @@ tr('war_history','is_variable_set = ssw_live_n check_variable = { which = ssw_li
 tr('war_unknown','is_variable_set = ssw_live_x check_variable = { which = ssw_live_x value > 0 }')
 tr('war_sample','sst_war_preset = no sst_war_history = no sst_war_unknown = no')
 valuation=['sst_yards_here = { base = 0 '+' '.join('complex_trigger_modifier = { trigger = count_starbase_modules parameters = { type = '+t+' include_being_constructed = no } mode = add }' for t in ('shipyard','orbital_ring_shipyard'))+' }']
+for tag,module in [('normal','shipyard'),('ring','orbital_ring_shipyard')]:
+    valuation.append('sst_yards_'+tag+' = { base = 0 complex_trigger_modifier = { trigger = count_starbase_modules parameters = { type = '+module+' include_being_constructed = no } mode = add } }')
 for r,k in list(charge.items())+[('food_buffer','f')]:
     if r=='food_buffer':valuation.append('sst_q_food_buffer = { base = 0 add = value:sst_in_six_food mult = 0.5 }')
     else:valuation.append(f'sst_q_{r} = {{ base = 0 add = value:sst_flow_{r} mult = 3 }}')
