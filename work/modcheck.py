@@ -47,7 +47,7 @@ sv=group('script_values');st=group('scripted_triggers');auto=group('colony_autom
 ev={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_steward_events.txt'] if k in ('carrier_event','country_event')}
 hidden={int(get(v,'id').split('.')[-1]):v for k,op,v in mods['events/sst_war_book.txt'] if k=='country_event'}
 assert set(hidden)=={401,402}
-assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517))|set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644))|set(range(701,705))|set(range(711,714))|set(range(721,724))|set(range(731,735))|set(range(801,804))|set(range(811,815))|set(range(821,825))|{901,902}|set(range(911,914))|set(range(921,925))|set(range(931,934))|set(range(941,944))|set(range(951,958))|set(range(961,964))|set(range(1001,1008))|set(range(1101,1107)),ev.keys()
+assert set(ev)==set(range(1,15))|{16}|set(range(107,115))|set(range(201,209))|set(range(210,228))|set(range(230,246))|set(range(301,313))|set(range(501,508))|set(range(510,517))|set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644))|set(range(701,705))|set(range(711,714))|set(range(721,724))|set(range(731,735))|set(range(801,804))|set(range(811,815))|set(range(821,825))|{901,902}|set(range(911,914))|set(range(921,925))|set(range(931,934))|set(range(941,944))|set(range(951,958))|set(range(961,964))|set(range(1001,1008))|set(range(1101,1107))|set(range(1201,1204)),ev.keys()
 assert len(auto)==71 and len(exc)==7,(len(auto),len(exc))
 assert set(get(v,'category') for v in auto.values())=={'planet_automation_designation_construction'}
 assert not [k for k,op,v in flats if k.startswith(('set_ai_','clear_ai_')) or k in ['add_resource','add_building','add_district','destroy_building','remove_building','add_monthly_resource_mult','add_modifier','set_market_leader','add_pop','kill_pop','change_government','set_policy','remove_ship_design','refresh_auto_generated_ship_designs','create_ship','create_fleet','remove_country_flag']]
@@ -85,6 +85,9 @@ for k,op,v in flats:
         target=int(get(v,'id').split('.')[-1])
         assert (target in ev or target in hidden) and (target>100)==(k=='country_event'),(target,k)
     if isinstance(v,str) and 'value:sst_' in v:assert v.split(':')[-1] in sv,v
+    if isinstance(v,str) and 'value:potential_revolt_situation_monthly_progress_estimation' in v:
+        assert re.search(r'^potential_revolt_situation_monthly_progress_estimation\s*=\s*\{',
+                         read(game/'common/script_values/00_script_values.txt'),re.M)
     if k=='should_ai_use_job_micro':assert v=='yes'
 def expand_joint(items,seen=()):
     for k,op,a in items:

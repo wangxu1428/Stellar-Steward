@@ -31,7 +31,7 @@ def joint14_init():
     z='\\n\\n通过预算 [Root.sst_hzpass] / [Root.sst_hztry] 组，含新舰 [Root.sst_hzshipfit] 组。\\n合金最低 / 期末   [Root.sst_hzmin_alloys] / [Root.sst_hzend_alloys]\\n贸易最低 / 期末   [Root.sst_hzmin_trade] / [Root.sst_hzend_trade]\\n\\n有增援需求时优先按期归队，再比期末资源价值。每页重算，需手动确认。'
     e='\\n\\nFunded [Root.sst_hzpass] / [Root.sst_hztry], including [Root.sst_hzshipfit] with ships.\\nAlloys low / end   [Root.sst_hzmin_alloys] / [Root.sst_hzend_alloys]\\nTrade low / end   [Root.sst_hzmin_trade] / [Root.sst_hzend_trade]\\n\\nIf needed, favor timely reinforcements before resource value. Each page recalculates. Manual actions only.'
     page(1001,[failed]+[(good+t,'§G预算通过§!  '+a+z,'§GFunded§!  '+b+e) for t,a,b in match_group(intro)],
-         [jobs,build,fleet,market,gap,prefs,B(1101,'sst_nav_1101'),B(701,'sst_joint_home')])
+         [jobs,build,fleet,market,gap,prefs,B(1101,'sst_nav_1101'),B(1201,'sst_nav_1201'),B(701,'sst_joint_home')])
 
     z='\\n\\n各类现岗最多可接纳的百人组\\n冶金 [Root.sst_laopena]   采矿 [Root.sst_laopenm]   农业 [Root.sst_laopenf]   发电 [Root.sst_laopene]\\n人选可能重叠，不能相加。本轮最多安排一组，按基础配方从首月计产。'
     e='\\n\\nEligible teams of 100 per role\\nForge [Root.sst_laopena]   Mine [Root.sst_laopenm]   Farm [Root.sst_laopenf]   Power [Root.sst_laopene]\\nCandidates overlap. Do not add these counts. At most one team, base rates from month 1.'

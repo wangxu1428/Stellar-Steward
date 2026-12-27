@@ -54,6 +54,20 @@ def verify_labor14():
     d,t=run(idle)
     assert builds(d)==(2,2,2,2,2,2) and d['5_n2']==d['6_n2']==2
     assert opens(d)==(0,)*4 and set(t.values())=={'Idle'}
+    # A single team with an existing vacancy cannot also justify a new
+    # foundry. An unrest timer overrides ordinary construction even after
+    # stability recovered, while filling a local job is still considered.
+    one=world('One',pop('foundry'),slots={'foundry':100})
+    d,_=run(one)
+    assert opens(d)==(1,0,0,0) and builds(d)==(0,)*6
+    for risk in [dict(planet_stability=24,pop_amount=1000),
+                 dict(planet_stability=34,has_modifier=['instability_join_revolt']),
+                 dict(planet_stability=45,has_carrier_flag=['unrest_timer']),
+                 dict(free_amenities=-1)]:
+        assert builds(run(idle|risk)[0])==(0,)*6
+        assert opens(run(one|risk)[0])==(1,0,0,0)
+    assert builds(run(idle|dict(planet_stability=25,pop_amount=1000))[0])==(2,2,2,2,2,2)
+    assert builds(run(idle|dict(planet_stability=35,has_modifier=['instability_join_revolt']))[0])==(2,2,2,2,2,2)
     # Independent exhaustive reference: assign each of three people (teams)
     # to at most one job or leave it idle. An extra 100 on the colony counter
     # cannot qualify for a role the underlying pop groups cannot work.

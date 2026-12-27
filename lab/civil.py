@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .attrition import _HEADER, _date
+from .attrition import _HEADER, _date as _attrition_date
 
 
 class CivilError(ValueError):
@@ -17,6 +17,8 @@ class CivilError(ValueError):
 
 
 RESOURCES = ('consumer_goods', 'food', 'energy', 'minerals')
+NOT_OBSERVED = ('timer_days_remaining', 'queued_unrest_event', 'cross_month_identity',
+                'causal_attribution', 'future_situation_progress')
 _TYPES = ('planetary', 'ideological')
 _APPROACHES = {
     'planetary': ('approach_revolt_do_nothing', 'approach_revolt_distribute_amenities',
@@ -191,6 +193,13 @@ def _require(ok):
         raise CivilError('Invalid civil record or incomplete coverage')
 
 
+def _date(token):
+    try:
+        return _attrition_date(token)
+    except ValueError:
+        raise CivilError('Invalid civil date') from None
+
+
 def _number(token, *, optional=False):
     if optional and token == '?':
         return None
@@ -275,7 +284,11 @@ def parse_civil(text: str, tag: str) -> list[dict]:
         risks, situations = current['risks'], current['situations']
         if op == 'RISK':
             _require(len(risks) < n and not situations)
-            risks.append(_planet(fields))
+            reading = _planet(fields)
+            _require(reading['pop_amount'] != 0)
+            _require(reading['stability'] is None or reading['stability'] < 40 or
+                     reading['unrest_timer'] or reading['join_revolt'])
+            risks.append(reading)
             pending = 'ESTIMATE'
         elif op == 'ESTIMATE':
             _require(pending == op and len(fields) == 1)

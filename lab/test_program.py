@@ -127,7 +127,7 @@ class LabProgram(unittest.TestCase):
              patch.object(runner.Journal,'wait',feed):
             result=runner.execute(self.node,'steady',trial,tag='check',steward=dest)
         self.assertEqual(len(result['advisor']),2)
-        self.assertEqual(len(result['advisor'][1]['pages']),7)
+        self.assertEqual(len(result['advisor'][1]['pages']),8)
         self.assertNotIn('sstadv',program._events('check','steady','passive'))
         path=self.node/'profiles/check'
         (path/'logs/error.log').write_text('Invalid effect events/sstadv_events.txt')
@@ -180,6 +180,23 @@ class LabProgram(unittest.TestCase):
             with self.assertRaises(ValueError):audit._trace(bad,plan)
         target.write_text('truncated')
         with self.assertRaises(runner.ExperimentError):j.read()
+
+    def test_same_day_loss_dominates_both_orders(self):
+        complete='SSTLAB|1|run|END|2200.03.01'
+        loss='SST_ATTRITION|run|END_LOSS|2200.03.01'
+        for i,items in enumerate([(loss,complete),(complete,loss),(loss,complete,complete),
+                                  (complete,loss.replace('.03.01','.03.02')),
+                                  (loss.replace('.03.01','.02.30'),complete)]):
+            profile=self.base/str(i)
+            (profile/'logs').mkdir(parents=True)
+            (profile/'logs/game.log').write_text('\n'.join(items)+'\n',encoding='utf8')
+            journal=runner.Journal(profile,{'run_id':'run','stop':60})
+            if i<2:
+                journal.read()
+                self.assertTrue(journal.done)
+                self.assertEqual(journal.loss,'2200.03.01')
+            else:
+                with self.assertRaises(runner.ExperimentError):journal.read()
 
     def test_child_failure_is_held_and_marker_removed(self):
         q=Queue(self.base/'queue',program.validators())
@@ -262,6 +279,7 @@ class LabProgram(unittest.TestCase):
         execute('beta')
         paired=audit.compare(a,self.node/'profiles/beta')
         self.assertEqual(paired['failed'],0)
+        self.assertEqual(paired['contrast'],'repeat')
         self.assertEqual(paired['from_log_hash'],result['log_hash'])
         self.assertEqual(paired['paired_through'],'2200.03.01')
         self.assertFalse(paired['censored'])

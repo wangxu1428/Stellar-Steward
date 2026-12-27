@@ -142,6 +142,13 @@ class Civil(unittest.TestCase):
         self.assertIsNone(row['monthly_progress'])
 
     def test_impossible_pressure_is_rejected(self):
+        for row in ({'stability': 40}, {'pop_amount': 0}):
+            with self.assertRaises(civil.CivilError):
+                read(frame(risks=[row]))
+        self.assertTrue(read(frame(risks=[{'stability': 65,
+                                           'flags': ('unrest_timer',)}]))[0]['risks'][0]['unrest_timer'])
+        with self.assertRaises(civil.CivilError):
+            read(frame('2200.13.01'))
         for change in ({'stability':25}, {'pop_amount':999}, {'flags':()},
                        {'flags':('owner_change','controller_is_owner')},
                        {'flags':('ground_combat','controller_is_owner')},

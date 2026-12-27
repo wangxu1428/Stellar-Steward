@@ -270,6 +270,8 @@ def compare(left,right,*,fixtures=None):
                 losses=[q[1].get('loss') for q in (a,b)],
                 to_controller=b[0]['params']['controller'],compared=report['compared'],failed=report['failed'],
                 first_two_difficulty=difficulty[:2],difficulty_summary=dict(Counter(difficulty)),
-                matched_input=True,random_stream_identity_proven=False,causal_effect_proven=False,
+                matched_input=True,contrast=('repeat' if a[0]['params']['controller']==b[0]['params']['controller']
+                                             else 'controllers'),
+                random_stream_identity_proven=False,causal_effect_proven=False,
                 final_mobile_difference=v['total']-u['total'],
                 final_tech_difference=t['values']['num_researched_techs']-s['values']['num_researched_techs'])

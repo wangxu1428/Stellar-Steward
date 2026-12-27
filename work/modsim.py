@@ -7,6 +7,7 @@ class Run:
     def __init__(self,**scenario):
         self.d=dict(empire_size=216,has_planetary_ascension_tier=0,num_planetary_ascension_tiers=0,num_ascension_perk_slots=3,num_owned_planets=3,controlled_systems=25,pop_amount=100000,num_districts=21,free_jobs=0,num_unemployed=0,free_amenities=25,free_housing=1000,organic_pops_last_month_growth=5,artificial_pops_last_month_growth=0,num_tradition_categories=0,owner=True,has_force_of_will_dlc=True,ideology=True,num_ascension_perks=2)
         self.d.update(num_active_tenets=0,custodian=False,sapient_pop_amount=0,
+                      planet_stability=50,planet_garrison_strength=0,
                       max_naval_capacity=0,used_naval_capacity_integer=0)
         self.d.update(scenario);self.m={};self.targets={}
     def complexval(self,k,params):
@@ -18,6 +19,8 @@ class Run:
         return self.d.get(kind+'_'+(get(params,'resource') or get(params,'tenet')),0)
     def val(self,v):
         if v.startswith('prev.'):v=v[5:]
+        if v=='value:potential_revolt_situation_monthly_progress_estimation':
+            return self.d['potential_revolt_situation_monthly_progress_estimation']
         if v.startswith('leader.trigger:'):return self.d['leader'][v.split(':')[-1]]
         if v=='trigger:empire_sprawl_over_cap':return max(0,self.d['empire_size']-100)
         if v.startswith('owner.'):v=v[6:]
@@ -39,6 +42,16 @@ class Run:
         return float(v)
     def test(self,o):return all(self.one(*a) for a in o)
     def one(self,k,op,v):
+        if k in ('is_situation_type','current_situation_approach','is_owned_by','species_has_happiness_with_owner'):
+            return self.d.get(k)==v
+        if k in ('planet_stability','planet_garrison_strength','pop_amount','situation_progress','situation_monthly_progress'):
+            return ops[op](self.d[k],self.val(v))
+        if k=='has_active_event':
+            assert len(v)==1 and not v[0][1]
+            return v[0][0] in self.d.get(k,[])
+        if k=='any_owned_species':return any(Run(**c).test(v) for c in self.d.get(k,[]))
+        if k=='any_situation':return any(Run(**c).test(v) for c in self.d.get('every_situation',[]))
+        if k=='target':return isinstance(self.d.get(k),dict) and Run(**self.d[k]).test(v)
         if k=='planet':return isinstance(self.d.get(k),dict) and Run(**self.d[k]).test(v)
         if k=='has_holding':
             assert get(v,'owner')=='owner.overlord'
@@ -108,12 +121,17 @@ class Run:
                     raise ValueError('Expected a fixed-count while')
                 body=[row for row in v if row[0]!='count']
                 for _ in range(int(counts[0])):self.execute(body)
-            elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_owned_pop_group','every_relation','every_subject'):
+            elif k in ('every_situation','every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_owned_pop_group','every_relation','every_subject'):
                 parent=self.d
                 for record in parent.get(k,[]):
                     self.d={**parent,**record}
                     if self.test(get(v,'limit',[])):self.execute(v)
                 self.d=parent
+            elif k=='target':
+                parent=self.d
+                self.d={**parent,**parent['target']}
+                try:self.execute(v)
+                finally:self.d=parent
             elif k in ('root','owner','prev','federation'):self.execute(v)
             elif k.startswith('event_target:'):
                 # Only the target's identity survives in this fixture model.

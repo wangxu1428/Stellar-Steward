@@ -90,7 +90,14 @@ tr('input_block','''OR = {
     AND = { has_factory_designation = yes owner = { sst_low_minerals = yes } }
     AND = { has_industrial_designation = yes owner = { sst_low_minerals = yes sst_forge_input = yes } }
 }''')
+tr('domestic_pause','''OR = {
+    free_amenities < 0
+    has_carrier_flag = unrest_timer
+    AND = { planet_stability < 25 pop_amount >= 1000 }
+    AND = { has_modifier = instability_join_revolt planet_stability < 35 }
+}''')
 tr('construction','''has_building_construction = no
+sst_domestic_pause = no
 sst_labour = yes
 sst_input_block = no''')
 tr('capital_energy','owner = { sst_low_energy = yes }')
@@ -295,6 +302,7 @@ cases=[
  ('free_amenities < 0','舒适度不足。先看现有服务岗位是否被限制。','Amenities low. Check blocked service jobs.'),
  ('sst_new_housing = yes','半年内可能住满，已允许住房托管提前补位。','Housing may run out in 6 months. Early housing allowed.'),
  ('sst_covered = no','特殊规划沿用原版建设，仍可查看本星数据。','Special designation. Vanilla build choices.'),
+ ('sst_domestic_pause = yes','检测到动荡风险，暂缓常规扩建。先核对内政预警、岗位和服务供给。','Unrest risk. Pause ordinary expansion and check the domestic report, jobs and services.'),
  ('has_building_construction = yes','有建筑在建，先等完工再评估。','Construction in progress. Wait for completion.'),
  ('sst_input_block = yes','原料预计半年内耗尽，暂缓扩张。查看供需表。','Input exhausted in 6 months. Expansion on hold.'),
  ('sst_labour = no','预计半年内仍有空岗，暂缓为专精追加建设。','Spare jobs cover six months. Hold new capacity.'),
@@ -307,6 +315,8 @@ for condition,t,e in cases:
     conds.append((condition+(' NOR = { '+' '.join('AND = { '+x+' }' for x in exclude)+' }' if exclude else ''),zh+'§Y托管判断§!　'+t+'\\n原生自动化与对应分项开启时执行。',en+t+'\\nRequires native automation and its categories.'))
     exclude.append(condition)
 render(1,'星球参谋 · 托管判断','Stellar Steward',conds,main,[
+ B(0,'sst_nav_1001','owner = { country_event = { id = sstew.1001 } }'),
+ B(0,'sst_nav_1201','owner = { country_event = { id = sstew.1201 } }'),
  B(2,L('sst_manage','本星托管和岗位设置','Local automation settings')),
  B(7,L('sst_scale','帝国规模优化 · 查减免','Size optimizer')),
  B(3,L('sst_supply','供需与月单建议','Supply and monthly trades')),
@@ -481,10 +491,11 @@ exec(compile((home/'tech12.py').read_text(encoding='utf8'),'tech12.py','exec'))
 exec(compile((home/'joint12.py').read_text(encoding='utf8'),'joint12.py','exec'))
 for unit13 in ('move13','build13','draw13','growth13','route13','frontier13','joint13'):
     exec(compile((home/(unit13+'.py')).read_text(encoding='utf8'),unit13+'.py','exec'))
-for unit14 in ('labor14','yard14','flow14','crisis14','joint14','hzpages14'):
+for unit14 in ('labor14','yard14','flow14','crisis14','joint14','hzpages14','civil14'):
     exec(compile((home/(unit14+'.py')).read_text(encoding='utf8'),unit14+'.py','exec'))
 joint14_init()
 crisis14_init(1001,'sst_nav_1001')
+civil14_init(1001,'sst_nav_1001')
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):

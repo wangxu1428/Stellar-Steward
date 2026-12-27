@@ -152,7 +152,17 @@ def reach(start):
         for k,op,v in flatten(ev[i]):
             if k in ('country_event','carrier_event'):todo.append(int(get(v,'id').split('.')[-1]))
     return visited
-assert reach(1)==set(range(1,15))|{16} and reach(112)==set(range(107,115))
+planet_pages=set(range(1,15))|{16}
+assert reach(1)==set(ev) and reach(112)==set(range(107,115))
+assert reach(1001)==reach(1201)==set(ev)-planet_pages
+# The on-planet decision has two explicit owner transitions. Require every
+# other edge in the original local group to remain in carrier scope.
+for i in planet_pages:
+    transfers=[v for k,op,v in flatten(ev[i]) if k=='country_event']
+    assert [get(v,'id') for v in transfers]==(['sstew.1001','sstew.1201'] if i==1 else [])
+    assert all(any(child in allv(obj,'country_event') for key,_,obj in flatten(ev[i])
+                   if key=='owner' and isinstance(obj,list)) for child in transfers)
+    assert all(int(get(v,'id').split('.')[-1]) in planet_pages for k,op,v in flatten(ev[i]) if k=='carrier_event')
 assert reach(201)==ship_pages
 from hulls import rejected,volley
 assert [plans[k].cost['alloys'] for k in plans]==[110,125,154,173,203,1035,1023,412,3519,3529,76,108,110,154,110,76]

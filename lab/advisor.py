@@ -19,6 +19,7 @@ else:
 FIELDS = {
     1001: 'hztry hzok hzrole hzbuild hzyard hzbill hzblock hzresource hzmonth',
     1101: 'cqphase cqfocus cqfit cqroom',
+    1201: 'cvheld cvnew cvcontrolled cvlow cvtimers cvlive cvkind cvdiststate cvcrackstate',
     701: 'jact plan_months end_alloys jpaid rtcount jfits',
     901: 'lgact mvpair bdcount rtcount',
     921: 'rtfirst drslots drsvalid drsprob drsmulti drswait',
@@ -33,7 +34,7 @@ _NAME = re.compile(r'sst_[A-Za-z0-9_]+')
 _CALL = re.compile(r'sst_joint_calc_[0-9]+')
 _ASSIGN = re.compile(r'\s*([\w:.]+)\s*=\s*(\{|[\w:.\-+@]+)')
 _BRACE = re.compile('[{}]')
-_SCOPE = {'if','else','else_if','while','root','owner','prev','federation',
+_SCOPE = {'if','else','else_if','while','root','owner','prev','federation','every_situation','target',
           'every_owned_planet','every_owned_pop_group','every_owned_megastructure',
           'every_owned_leader','every_owned_starbase','every_relation','every_subject'}
 _MATH = {'set_variable','multiply_variable','divide_variable','change_variable','subtract_variable'}
@@ -295,7 +296,11 @@ def parse_advisor_series(text:str,tag:str,spec:dict):
             _require(len(row)==4 and re.fullmatch(r'[+-]?\d{1,18}(?:\.\d{1,12})?',row[3]),
                      'Missing or invalid advisor number')
             v=float(row[3])
-            _require(math.isfinite(v) and (row[2] in _FLOAT or v.is_integer()),'Invalid advisor count')
+            if row[2] not in _FLOAT:
+                whole,_,fraction=row[3].partition('.')
+                _require(abs(int(whole))<=2**53-1 and not fraction.strip('0'),'Invalid advisor count')
+                v=int(whole)
+            _require(math.isfinite(v),'Invalid advisor number')
             values[row[1]][row[2]]=v
         else:
             _require(len(row)==3,'Invalid cleanup marker')

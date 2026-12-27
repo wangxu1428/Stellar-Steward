@@ -209,6 +209,9 @@ class Journal:
             if 'SST_ATTRITION|' in line and '|END_LOSS|' in line:
                 loss,=attrition.parse_attrition(line,tag)
                 if self.loss or loss['kind']!='END_LOSS':raise ExperimentError('Unexpected destruction marker')
+                if self.done and (not self.markers or self.markers[-1]['phase']!='END'
+                                  or self.markers[-1]['date']!=loss['date']):
+                    raise ExperimentError('Loss outside terminal date')
                 self.loss=loss['date']
                 self.ended_at=time.monotonic()
                 self.done=True
@@ -220,7 +223,10 @@ class Journal:
                                          seconds=round(time.monotonic()-self.started,3)))
                 self.phase=entry[2]
                 if self.phase=='END':
-                    if self.done:raise ExperimentError('Duplicate end')
+                    # The last settlement marker and destruction callback may
+                    # appear in either order. Keep the loss in both cases.
+                    if self.done and (self.loss!=entry[3] or any(m['phase']=='END' for m in self.markers[:-1])):
+                        raise ExperimentError('Duplicate end or wrong loss date')
                     self.ended_at=time.monotonic()
                     self.done=True
             if 'SSTOBS|' not in line:continue

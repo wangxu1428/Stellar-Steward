@@ -170,7 +170,7 @@ def build13_calc():
     scratch=sorted(set(re.findall(r'set_variable = \{ which = sst_(bd\w+)',ledger)))
     w=_bdbase()+[mathv(k,0) for k in scratch]
     noopen='NOR = { '+' '.join('has_available_jobs = '+j for jobs in _wljobs.values() for j in jobs)+' }'
-    gate=('uses_district_set = standard has_building_construction = no num_unemployed >= 100 '
+    gate=('uses_district_set = standard sst_domestic_pause = no has_building_construction = no num_unemployed >= 100 '
           'NOR = { has_modifier = resort_colony has_carrier_flag = arcology_project_construction } '+noopen)
     planet='every_owned_planet = { limit = { '+gate+' } '+block(_bdworkers()+_bdplans(action)+_bdlabs())+' }'
     w.append(Cond('is_wilderness_empire = no is_nomadic = no is_fallen_empire_spiritualist = no '

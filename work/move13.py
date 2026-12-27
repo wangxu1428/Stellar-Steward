@@ -47,7 +47,7 @@ def _mv_countries():
 def _mv_pair():
     # Only a colony with no complete unemployed group can be the target.
     # No proposal already made by the local matcher can consume its opening.
-    target=(_mvcolony+' num_unemployed < 100 free_housing >= 100 '
+    target=(_mvcolony+' sst_domestic_pause = no num_unemployed < 100 free_housing >= 100 '
             'habitability = { who = event_target:sst_mvpop.species value >= '+str(_mvhab)+' } '
             'OR = { AND = { root = { '+p10eq('mvdrone',0)+' } has_available_jobs = foundry } '
             'AND = { root = { '+p10eq('mvdrone',1)+' } has_available_jobs = fabricator } }')
@@ -108,7 +108,7 @@ def move13_calc(*,search_all=False):
     steps=[mathv('mv'+k,0) for k in names]+_mv_countries()
     # Disjoint sets by construction: donor has no local openings at all,
     # receiver has a complete opening. Keep at least 100 sapient pops behind.
-    donor=(_mvcolony+' free_jobs <= 0 '
+    donor=(_mvcolony+' sst_domestic_pause = no free_jobs <= 0 '
            'NOT = { has_modifier = paragon_origin_reformists } NOR = { '+
            ' '.join('has_available_jobs = '+j for jobs in _wljobs.values() for j in jobs)+' } '
            'sapient_pop_amount >= 200 root = { '+check('mvtries','<',_mvsearch)+' }')

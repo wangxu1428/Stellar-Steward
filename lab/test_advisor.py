@@ -81,11 +81,13 @@ class AdvisorTests(unittest.TestCase):
     def test_legacy(self):
         files,spec=a._build(*sample(True),'run')
         row,=a.parse_advisor_series(logs(files),'run',spec)
-        self.assertEqual(row['missing'],[1001,1101])
+        self.assertEqual(row['missing'],[1001,1101,1201])
         self.assertEqual(list(map(int,row['pages'])),[701,901,921,922,923])
         self.assertRaises(a.AdvisorError,self.parse,logs(files))
 
     def test_incomplete_or_unknown(self):
+        for token in ('999999999999999999','123456789012345.01','1.000000000001'):
+            self.assertRaises(a.AdvisorError,self.parse,self.text.replace('|jact|1.00','|jact|'+token))
         rows=self.text.splitlines()
         for sample_text in ('',self.text+'\n'+self.text,'\n'.join(rows[:-1]),'\n'.join(rows[1:]),
                     '\n'.join(rows[:2]+rows[1:]),'\n'.join(r for r in rows if '|CLEAN|701|' not in r),
@@ -142,7 +144,7 @@ class AdvisorTests(unittest.TestCase):
         expected={int(p):dict(vals,extra=123) for p,vals in frame['pages'].items()}
         check=a.compare_advisor(frame,expected,self.spec)
         self.assertTrue(check['matched'])
-        self.assertEqual(check['compared'],45)
+        self.assertEqual(check['compared'],54)
         expected[701]['jpaid']+=.005
         expected[1001]['hzrole']=2
         diff=a.compare_advisor(frame,expected,self.spec,abs_tol=.01)

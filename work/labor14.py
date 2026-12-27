@@ -99,7 +99,7 @@ def _la14_build():
     available=p10or(*(p10gt('laallow'+k) for k in gate))
     setup.append(Cond('root = { '+available+' }',Cond('has_building_construction = yes',
         'root = { '+inc('labusy',1)+' }','root = { '+block(plans)+' }')))
-    scope=('uses_district_set = standard NOR = { has_modifier = resort_colony '
+    scope=('uses_district_set = standard sst_domestic_pause = no NOR = { has_modifier = resort_colony '
            'has_carrier_flag = arcology_project_construction } '
            'root = { is_nomadic = no is_fallen_empire_spiritualist = no NOT = { has_country_flag = fallen_empire_1 } }')
     return Cond(scope,block(setup))

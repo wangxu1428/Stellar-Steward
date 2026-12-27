@@ -22,10 +22,11 @@ from flow14_checks import verify_flow14
 from crisis14_checks import verify_crisis14
 from joint14_checks import verify_joint14
 from hzpages14_checks import verify_hzpages14
+from civil14_checks import verify_civil14
 _joint14_checks=dict(depth=verify_program(root),guard=check_examples(),
                      reinforcement=verify_yard14(),staffing=verify_labor14(),
                      settlement=verify_flow14(),contingency=verify_crisis14(),
-                     schedules=verify_joint14(),pages=verify_hzpages14())
+                     schedules=verify_joint14(),pages=verify_hzpages14(),civil=verify_civil14())
 def digest(data):return hashlib.sha256(data).hexdigest()
 def package(out):
     out.mkdir(parents=True,exist_ok=True)
