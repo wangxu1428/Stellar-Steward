@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/duel07'
+stage=home/'tmp/war08'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.7.0'
+version='0.8.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -130,11 +130,13 @@ def template(name,gate,d,z,b,spec_id):
         if item=='building_organic_sanctuary' and spec_id=='unity':cond=''
         if cond:cond=' available = { '+cond+' }'
         if item=='building_organic_sanctuary' and spec_id=='capital':cond+=' planet_limit = 2'
+        if item=='building_cradle_of_rebirth' and spec_id=='wilderness' and item not in b[:i]:cond+=' planet_limit = 1'
         items.append(f'        {i+1} = {{ building = {item}{cond} }}')
     return '\n'.join([name+' = {','    category = "planet_automation_designation_construction"',
         '    available = { exists = owner '+gate+' }',
         '    prio_districts = { '+' '.join(d)+' }',
         '    prio_zones = { '+' '.join(z)+' }','    buildings = {',*items,'    }','}'])
+exec(compile((home/'warplan.py').read_text(encoding='utf8'),'warplan.py','exec'))
 for k in spec:
     path,base,d,z,b=candidates(k)
     # Mutually exclusive native selectors, never force a build or edit a queue.
@@ -146,6 +148,7 @@ for k in spec:
         gate+=' has_trade_designation = no'
     if k=='unity':
         gate+=' NOT = { has_designation = col_resort }'
+    gate=regular_war(k,gate,d,z,b,lines)
     if k=='capital':
         for r,district in [('energy','generator'),('food','farming'),('minerals','mining')]:
             dz='zone_'+r
@@ -173,9 +176,10 @@ extras=['''sst_prepare_homes = {
     prio_districts = { district_city district_hive district_nexus district_hab_housing district_arcology_housing district_rw_city }
 }
 ''']
-for r,jobs in [('minerals',['miner','mining_drone']),('energy',['technician','technician_drone']),('food',['farmer','agri_drone']),('consumer_goods',['artisan','artisan_drone']),('alloys',['foundry','alloy_drone']),('amenities',['entertainer','maintenance_drone'])]:
+for r,jobs in [('minerals',['miner','mining_drone']),('energy',['technician','technician_drone']),('food',['farmer','agri_drone']),('consumer_goods',['artisan','artisan_drone']),('alloys',['foundry','fabricator']),('amenities',['entertainer','maintenance_drone'])]:
     category='amenities' if r=='amenities' else 'designation_construction'
     test='free_amenities < 0' if r=='amenities' else 'owner = { sst_low_'+r+' = yes }'
+    if r in ('food','alloys'):test='owner = { OR = { sst_low_'+r+' = yes sst_war_'+r+' = yes } }'
     if r=='alloys':test+=' owner = { sst_forge_input = no }'
     if r=='consumer_goods':test+=' owner = { sst_low_minerals = no }'
     changes=[]
@@ -193,7 +197,7 @@ for r,jobs in [('minerals',['miner','mining_drone']),('energy',['technician','te
       '    should_ai_use_job_micro = yes','    emergency = yes','    available = { sst_reopen = yes '+test+' }',
       '    job_changes = {',*changes,'    }','}']))
 emit('common/colony_automation_exceptions/sst_emergencies.txt','\n\n'.join(extras))
-# Only the optional settings and in-game readouts use events. No pulse or yearly scanner.
+# The war ledger shifts fixed-size counters monthly. No monthly colony iteration.
 events=[]
 loc={}
 def L(k,cn,en=None):
@@ -433,6 +437,7 @@ render(5,'凝聚力 · 先花在哪里？','Unity and ascension',[
 exec(compile((home/'scale.py').read_text(encoding='utf8'), 'scale.py','exec'))
 exec(compile((home/'routes.py').read_text(encoding='utf8'), 'routes.py','exec'))
 exec(compile((home/'blueprints.py').read_text(encoding='utf8'), 'blueprints.py','exec'))
+exec(compile((home/'war.py').read_text(encoding='utf8'),'war.py','exec'))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
     emit('localisation/'+lang+'/sst_steward_l_'+lang+'.yml','l_'+lang+':\n'+'\n'.join(' '+k+':0 "'+v[i]+'"' for k,v in loc.items()),True)

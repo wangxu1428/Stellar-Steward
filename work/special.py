@@ -19,6 +19,7 @@ for spec_id in ['penal','resort','slave','wilderness']:
         z=bracket(item,'prio_zones').split()
         choices=re.findall(r'building\s*=\s*(building_\w+)',bracket(item,'buildings'))
         assert names and choices
+        if spec_id=='wilderness':selector_gate=wild_war(names[0],selector_gate,assertion,d,z,choices,out)
         lines=[selector+' = {','    category = "planet_automation_designation_construction"','    available = { '+selector_gate+' }']
         for tag,fields in [('prio_districts',d),('prio_zones',z)]:
             if fields:lines.append('    '+tag+' = { '+' '.join(fields)+' }')

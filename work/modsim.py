@@ -9,10 +9,12 @@ class Run:
         self.d.update(num_active_tenets=0,custodian=False)
         self.d.update(scenario);self.m={}
     def complexval(self,k,params):
+        if k=='count_starbase_modules':return self.d.get('modules',{}).get(get(params,'type'),0)
         if k=='num_districts':return self.d[k]
         kind={'resource_income_compare':'flow','resource_stockpile_compare':'stock','market_resource_price':'price','get_tenet_tier':'tier'}[k]
         return self.d.get(kind+'_'+(get(params,'resource') or get(params,'tenet')),0)
     def val(self,v):
+        if v.startswith('prev.'):v=v[5:]
         if v.startswith('owner.'):v=v[6:]
         if v.startswith('modifier:'):return self.d.get(v,0)
         if v.startswith('trigger:'):return self.d[v[8:]]
@@ -32,6 +34,12 @@ class Run:
         return float(v)
     def test(self,o):return all(self.one(*a) for a in o)
     def one(self,k,op,v):
+        if k=='is_variable_set':return v in self.m
+        if k=='fromfrom':return self.test(v)
+        if k in ('is_ship_class','is_ship_size','is_megastructure_type'):return self.d.get(k)==v
+        if k=='num_zones':
+            op,t=clause(v,'value')
+            return ops[op](self.d.get('zones',{}).get(get(v,'type'),0),self.val(t))
         if k=='always':return v=='yes'
         if k=='any_country':return any(Run(**c).test(v) for c in self.d.get('contacts',[]))
         if k=='is_country_type':return self.d.get('type')==v
@@ -63,6 +71,13 @@ class Run:
             elif k=='else':
                 assert last is not None
                 if not last:self.execute(v)
+            elif k in ('every_owned_starbase','every_owned_megastructure'):
+                parent=self.d
+                for record in parent.get(k,[]):
+                    self.d={**parent,**record}
+                    self.execute(v)
+                self.d=parent
+            elif k=='root':self.execute(v)
             elif k=='clear_variable':self.m.pop(v,None)
             elif k in ('carrier_event','country_event'):pass
             elif k.startswith('sst_'):self.execute(group('scripted_effects')[k])
@@ -88,19 +103,19 @@ class Run:
                 if k=='set_variable':self.m[a]=b
                 else:self.m[a]={'multiply_variable':operator.mul,'divide_variable':operator.truediv,'change_variable':operator.add,'subtract_variable':operator.sub}[k](self.m[a],b)
     def page(self,i):
-        self.m={}
+        self.m={k:v for k,v in self.m.items() if k.startswith('ssw_')}
         self.execute(get(ev[i],'immediate'))
         descs=[v if isinstance(v,str) else get(v,'text') for v in allv(ev[i],'desc') if isinstance(v,str) or self.test(get(v,'trigger'))]
         assert len(descs)==1,(i,descs,self.d)
         self.text=strings[descs[0]]
         assert not set(re.findall(r'\[Root\.(sst_\w+)\]',self.text))-self.m.keys()
         for k in [k for k in self.m if k.startswith('sst_')]:assert math.isfinite(self.m[k])
-        return {k[4:]:v for k,v in self.m.items()}
+        return {k[4:]:v for k,v in self.m.items() if k.startswith('sst_')}
     def choose(self,i,name):
         o=next(o for o in allv(ev[i],'option') if get(o,'name')==name and self.test(get(o,'trigger',[])))
         assert self.test(get(o,'trigger',[]))
         self.execute(get(o,'hidden_effect'))
-        assert not self.m,self.m
+        assert all(k.startswith('ssw_') for k in self.m),self.m
     def plans(self):return [k for k,v in auto.items() if self.test(get(v,'available'))]
     def rule(self,k):return self.test(st['sst_'+k])
     def emergency(self,k):return self.test(get(exc['sst_'+k],'available'))

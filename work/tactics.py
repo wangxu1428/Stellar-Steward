@@ -66,7 +66,7 @@ big=nav(238,'对巡洋舰 · 选择距离与硬化','Cruiser · Range and harden
 helpbtn=nav(239,'推演假设与限制','Model assumptions')
 fleetpage(230,'交战推演 · 先选任务','Battle lab',(
     '每支测试编队各跑两组，每组 32 场。两组分别按全速和半速后撤。先看较差一组能清场几次，再比较失利和补舰花费。\\n\\n按本国科技、船型与半年缺口筛选可用编队。战况来自预先推演，不会读取敌舰配件或下达命令。\\n§Y测试局清场次数不等于实战胜率。§!',
-    '32 trials per formation at full and half backoff speed. Rank by worst clear count, then losses and replacement cost.\\nFiltered against current tech, ship type and six-month reserves. Precomputed samples only. No enemy loadout access or orders. Counts are not live win rates.'),[],[light,big,mixed,escorts,helpbtn,fleetback,close])
+    '32 trials per formation at full and half backoff speed. Rank by worst clear count, then losses and replacement cost.\\nFiltered against current tech, ship type and six-month reserves. Precomputed samples only. No enemy loadout access or orders. Counts are not live win rates.'),[],[light,big,nav(301,'战争经济 · 补舰与托管','War economy'),mixed,escorts,helpbtn,fleetback,close])
 fleetpage(237,'护卫与颚蚁 · 预设敌情','Small-ship targets',(
     '双方距离 120。常规舰每队最多花 660 合金，测试九种编成。生物舰单独比较两种五艘成长体编队，分别核算食物与合金。\\n选择与实际对手最接近的一组。',
     'Initial distance 120. Nine conventional wings costing at most 660 alloys. Bioships compare two separate five-mauler wings with food and alloy costs. Choose the closest threat.'),[],[route(n) for n in list(trials)[:3]]+[bi,duels,close])
@@ -89,13 +89,18 @@ for scenario,pid in pages.items():
     steps=resources('alloys','metal')+resources('food','meals')
     steps+=[mathv('pick',0),mathv('available',0),mathv('eligible',0),mathv('need',0),mathv('supply',0),mathv('months',0),
         mathv('income','value:sst_flow_alloys'),mathv('harvest','value:sst_flow_food')]
-    choices=[];buttons={}
+    choices=[];buttons={};waropts=[]
     for idx,k in enumerate(shortlist,1):
         rec=chart[k];alt=rec['slow'];group=combos[k]
         a=rec['cost']['alloys'];f=rec['cost']['food']
         # Use the larger of the two modeled mean replacement bills.
         repl=math.ceil(max(rec['alloys'],alt['alloys']))
         eat=math.ceil(max(rec['food'],alt['food']))
+        days=math.ceil(max(rec['yard'],alt['yard']))
+        ships=math.ceil(max(rec['dead0'],alt['dead0']))
+        assert all(not plans[t].cost.get('rare_crystals') for t in group)
+        prices=amounts(repl,eat,0,days,ships,int(ships>0 and any(t.startswith('c') for t in group)))
+        waropts.append(B(301,L('sst_set_battle','按每季一战推演并联动托管','Use one battle per quarter'),policy(prices,4),check('pick','=',idx)))
         win=min(rec['win'],alt['win'])
         body=['change_variable = { which = sst_eligible value = 1 }',
               Cond(check('metal','>=',a)+' '+check('meals','>=',f),block([
@@ -124,6 +129,7 @@ for scenario,pid in pages.items():
         '[Root.sst_eligible] eligible teams. [Root.sst_metal] alloys and [Root.sst_meals] food after reserves cannot fund a full wing. Inspect individual plans or mixed volleys.'),
         (check('eligible','=',0),'本局船型或科技未匹配此组测试。可从图纸预览查看缺项。兽群和特殊舰可看战术建议。','Ship category or technology not covered here. Preview requirements or consult special tactics.')])
     opts=[B(preview[k],'sst_view_'+k,when='OR = { '+' '.join(check('pick','=',i) for i in ids)+' }') for k,ids in buttons.items()]
+    opts+=waropts
     opts+=[nav(pid+9,'查看同场对照与补舰时间','Compare wings and yard time'),B(227,'sst_nav_227',when=check('pick','=',0)+' uses_standard_ship_sizes = yes'),light if pid<=233 else big,duels,fleetback,close]
     fleetpage(pid,*scenario_names[pid-231],choices,steps,opts)
     comparisons=[]

@@ -8,6 +8,7 @@ snapshot=check()
 from rules_check import *
 from acceptance import *
 from tactical_checks import mix_count,events as combat_trials
+from war_checks import cash_cases
 from modbuild import stage,root,version,modfile,home
 def digest(data):return hashlib.sha256(data).hexdigest()
 def package(out):
@@ -16,7 +17,7 @@ def package(out):
     asset={f.relative_to(root.parent).as_posix():f.read_bytes() for f in sorted(root.rglob('*')) if f.is_file()}
     asset[modfile.name]=modfile.read_bytes()
     asset[root.name+'/玩家指南.md']=(home/'玩家指南.md').read_bytes()
-    assert len(asset)==32
+    assert len(asset)==36
     for name,data in asset.items():
         assert name.startswith('stellar_steward') and '..' not in name
         assert not re.search(rb'(?i)(?:[a-z]:[/\\]|Users[/\\]|steamapps[/\\])',data),name
@@ -34,7 +35,7 @@ def package(out):
         'package':target.name,'sha256':digest(target.read_bytes()),'entries':len(asset),'rank_cases':len(options12),
         'scenarios':len(matrix),'menu_simulations':N,'script_events':len(ev),'automation_rules':len(auto),'emergencies':len(exc),
         'blueprints':len(plans),'fleet_budgets':56,'reserve_cases':6,'single_tech_omissions':sum(len(p.req) for p in plans.values()),
-        'mixed_budgets':mix_count,'combat_trials':combat_trials,'replays':256,'runtime':'unverified'}
+        'mixed_budgets':mix_count,'combat_trials':combat_trials,'replays':256,'war_settlements':cash_cases,'war_hooks':len(hidden),'runtime':'unverified'}
     print(json.dumps(info,ensure_ascii=False))
     return target,info
 if __name__=='__main__':package(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else home/'dist')
