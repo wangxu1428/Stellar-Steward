@@ -66,14 +66,15 @@ def rt11_gate(path):
                 tests.append('OR = { '+' '.join('has_technology = '+x for x in group)+' }')
         if row['group'] in jobs:tests.append(check('staff'+str(jobs[row['group']]),'>',0))
         tests.append(check('ttmonthly'+str(subjects09.index(row['area'])),'>',0))
-        if step==0:tests.append('can_research_technology = '+k)
+        if step==0:tests.extend(['can_research_technology = '+k,'NOT = { is_researching_technology = '+k+' }'])
         owned.add(k)
     return ' '.join(dict.fromkeys(t for t in tests if t))
 
-def tech11_calc():
+def tech11_calc(branches=False):
     # joint11_inputs has already evaluated the shared economic ranks, workforces and rates.
     steps=[mathv('rt'+k,0) for k in ('best','months','first','count','far','gain','len','prio','hits','m1','m2','m3')]
     steps.append(mathv('rtraw','sst_ttflow0',('+','sst_ttflow1'),('+','sst_ttflow2')))
+    if branches:steps+=routes13_init()
     military={'frame':3,'fleet':2,'yard':4,'hull':4,'navy':3,'mega':2}
     for group in sorted({row['group'] for row in tech11_rows}):
         v='rtrank'+group
@@ -110,7 +111,8 @@ def tech11_calc():
                 mathv('rtprio','sst_rttier'),mathv('rthits','sst_rtn'),mathv('rtmonths','sst_rtelapsed'),
                 mathv('rtgain','sst_rtpoints')]
         choose.extend(mathv('rtm'+str(j),'sst_rtdate'+str(j) if j<=len(path) else 0) for j in (1,2,3))
-        seq.append(Cond(check('rtelapsed','<=','sst_plan_months'),block([inc('rtcount',1),Cond(better,block(choose))]),inc('rtfar',1)))
+        record=routes13_record(idx,path) if branches else []
+        seq.append(Cond(check('rtelapsed','<=','sst_plan_months'),block([inc('rtcount',1),Cond(better,block(choose))]+record),inc('rtfar',1)))
         steps.append(Cond(rt11_gate(path),block(seq)))
     steps.append(rd('rtgain',1))
     return steps

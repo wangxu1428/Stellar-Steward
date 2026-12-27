@@ -12,6 +12,7 @@ def summary():
     tracked=['colony_automation','colony_automation_exceptions','traditions','tradition_categories','ideologies/tenets','governments/authorities','governments/civics','ethics','ascension_perks','menace_perks','strategic_resources','scripted_variables','technology','defines','scripted_triggers','pop_jobs','districts','buildings','zones','inline_scripts/traditions']
     tracked+=['component_templates','section_templates','ship_sizes','ship_behaviors','global_ship_designs','policies','inline_scripts/ai','inline_scripts/ship_components']
     tracked+=['diplomacy_economy','federation_laws','agreement_term_values','council_agendas','static_modifiers','traits','starbase_modules','starbase_buildings','megastructures','edicts','leader_classes','script_values','colony_types']
+    tracked+=['game_rules','pop_categories','inline_scripts/pop_categories','inline_scripts/jobs']
     files={str(f.relative_to(c).as_posix()):hashlib.sha256(' '.join(clean(f).split()).encode()).hexdigest() for d in tracked for f in sorted((c/d).rglob('*.txt'))}
     for f in (c/'component_templates').glob('*.csv'):
         files[f.relative_to(c).as_posix()]=hashlib.sha256(f.read_bytes()).hexdigest()

@@ -13,6 +13,7 @@ from civil_checks import frontiers,edcases,labcases,newpages
 from plan10_checks import identities,cases as supply_cases,technology_cases
 from joint11_checks import n_fleet,n_routes,n_world,n_joint
 from joint12_checks import n_deep,n_reserve,n_pairs,n_duration,n_yard,tech12_stats
+from joint13_checks import n_move,n_build,n_draw,n_growth,n_joined,n_cards
 from modbuild import stage,root,version,modfile,home
 def digest(data):return hashlib.sha256(data).hexdigest()
 def package(out):
@@ -44,7 +45,9 @@ def package(out):
         'structural_crossings':identities,'supply_searches':supply_cases,'technology_checks':technology_cases,
         'fleet11_checks':n_fleet,'routes11_checks':n_routes,'world11_checks':n_world,'joint11_checks':n_joint,
         'catalog':tech12_stats,'deep_checks':n_deep,'reserve_checks':n_reserve,'joint12_pairs':n_pairs,
-        'order_duration_checks':n_duration,'yard_timing_checks':n_yard}
+        'order_duration_checks':n_duration,'yard_timing_checks':n_yard,'migration_checks':n_move,
+        'construction_checks':n_build,'probability_checks':n_draw,'growth_checks':n_growth,
+        'long_plan_checks':n_joined,'catalog_route_checks':n_cards}
     print(json.dumps(info,ensure_ascii=False))
     return target,info
 if __name__=='__main__':package(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else home/'dist')

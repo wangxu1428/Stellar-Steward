@@ -6,7 +6,7 @@ def clause(o,k):return next((op,v) for a,op,v in o if a==k)
 class Run:
     def __init__(self,**scenario):
         self.d=dict(empire_size=216,has_planetary_ascension_tier=0,num_planetary_ascension_tiers=0,num_ascension_perk_slots=3,num_owned_planets=3,controlled_systems=25,pop_amount=100000,num_districts=21,free_jobs=0,num_unemployed=0,free_amenities=25,free_housing=1000,organic_pops_last_month_growth=5,artificial_pops_last_month_growth=0,num_tradition_categories=0,owner=True,has_force_of_will_dlc=True,ideology=True,num_ascension_perks=2)
-        self.d.update(num_active_tenets=0,custodian=False)
+        self.d.update(num_active_tenets=0,custodian=False,sapient_pop_amount=0)
         self.d.update(scenario);self.m={};self.targets={}
     def complexval(self,k,params):
         if k=='num_assigned_jobs':return self.d.get('jobs',{}).get(get(params,'job'),0)
@@ -38,12 +38,25 @@ class Run:
         return float(v)
     def test(self,o):return all(self.one(*a) for a in o)
     def one(self,k,op,v):
+        if k=='is_researching_technology':return v in self.d.get(k,[])
+        if k=='has_migration_control':return bool(self.d.get(k,False))==(get(v,'type')=='yes')
+        if k in ('is_controlled_by','is_pop_category','is_planet_class'):return self.d.get(k)==v
+        if k=='colony_age':return ops[op](self.d.get(k,0),self.val(v))
+        if k=='habitability':
+            op,t=clause(v,'value')
+            who=get(v,'who')
+            if who.startswith('event_target:') and who.split('.')[0][13:] not in self.targets:return False
+            return ops[op](self.d.get('habitability',0),self.val(t))
         if k=='leader_class':return self.d.get(k)==v
         if k=='leader':return bool(self.d.get('leader')) and Run(**self.d['leader']).test(v)
         if k=='exists' and v=='leader':return bool(self.d.get('leader'))
         if k=='is_variable_set':return v in self.m
         if k=='fromfrom':return self.test(v)
         if k in ('is_ship_class','is_ship_size','is_megastructure_type'):return self.d.get(k)==v
+        if k=='free_building_slots':return ops[op](self.d.get(k,0),self.val(v))
+        if k=='num_free_districts':
+            op,t=clause(v,'value')
+            return ops[op](self.d.get('free_districts',{}).get(get(v,'type'),0),self.val(t))
         if k=='num_zones':
             op,t=clause(v,'value')
             return ops[op](self.d.get('zones',{}).get(get(v,'type'),0),self.val(t))

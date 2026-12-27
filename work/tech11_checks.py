@@ -12,6 +12,7 @@ def verify_tech11():
             assert a['key'] in b['pre'] or any(a['key'] in g for g in b['anypre'])
     input_program=parse('\n'.join(tech10_calc(with_staff=True)))
     route_program=parse('\n'.join(tech11_calc()))
+    branch_program=parse('\n'.join(tech11_calc(True)))
     runs=0
     def sample(cards,known=(),war=0,mode=0,months=240,rates=(100,100,100),short=0,gap=0,staff=100,**flags):
         nonlocal runs
@@ -27,6 +28,7 @@ def verify_tech11():
         assert all(k.startswith('sst_rt') for k in r.m.keys()-snapshot.keys())
         z={k[6:]:v for k,v in r.m.items() if k.startswith('sst_rt')}
         count=far=0
+        choices=[{} for _ in range(3)]
         best=None
         for index,p in enumerate(paths,1):
             if rows[p[0]-1]['key'] not in cards:continue
@@ -64,6 +66,8 @@ def verify_tech11():
                 count+=1
                 top=max(ranks)
                 key=(top,gain,ranks.count(top) if top>1 else 0,-date,-index)
+                area=('physics','society','engineering').index(rows[p[0]-1]['area'])
+                choices[area][p[0]]=max(choices[area].get(p[0],((),0)),(key,dates[0]))
                 if best is None or key>best[0]:best=(key,p,dates)
         assert (z['count'],z['far'])==(count,far),(z,count,far,c,flags)
         if best:
@@ -72,6 +76,18 @@ def verify_tech11():
             assert (z['prio'],z['hits'])==(tier,hits) and abs(z['gain']-gain)<=.05001
             assert [z['m'+str(j)] for j in range(1,4)]==dates+[0]*(3-len(dates))
         else:assert not any(z[k] for k in ('best','first','months','gain','len','hits','prio'))
+        r.m=dict(snapshot)
+        r.execute(branch_program)
+        assert all(r.m['sst_rt'+k]==v for k,v in z.items())
+        for a,scores in enumerate(choices):
+            ranking=sorted(scores,key=lambda k:scores[k][0],reverse=True)
+            for j,letter in enumerate('xy'):
+                prefix='sst_rc'+str(a)+letter
+                chosen=ranking[j] if len(ranking)>j else 0
+                assert r.m[prefix+'first']==chosen
+                if chosen:
+                    shape,first=scores[chosen]
+                    assert r.m[prefix+'id']==-shape[-1] and r.m[prefix+'m1']==first
         runs+=1
         return z
     # Each first step has a card gate. Later steps are intentionally absent from cards.
