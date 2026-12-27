@@ -6,7 +6,7 @@ game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris'))
 stage=home/'tmp/joint13'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.13.0'
+version='0.13.1'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -172,8 +172,23 @@ emit('common/scripted_triggers/sst_rules.txt','\n'.join(trig))
 extras=['''sst_prepare_homes = {
     category = "planet_automation_housing"
     emergency = yes
-    available = { sst_new_housing = yes }
-    prio_districts = { district_city district_hive district_nexus district_hab_housing district_arcology_housing district_rw_city }
+    available = {
+        OR = {
+            sst_new_housing = yes
+            # Vanilla 4.6.2 covers only district_rw_nexus on full rings in a shortage.
+            AND = {
+                sst_managed = yes
+                has_building_construction = no
+                free_housing < 0
+                uses_district_set = ring_world
+                owner = { is_machine_empire = no }
+            }
+        }
+    }
+    prio_districts = {
+        district_city district_hive district_nexus district_hab_housing district_arcology_housing
+        district_rw_city district_rw_hive district_rw_nexus
+    }
 }
 ''']
 for r,jobs in [('minerals',['miner','mining_drone']),('energy',['technician','technician_drone']),('food',['farmer','agri_drone']),('consumer_goods',['artisan','artisan_drone']),('alloys',['foundry','fabricator']),('amenities',['entertainer','maintenance_drone'])]:

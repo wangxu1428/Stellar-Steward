@@ -163,6 +163,43 @@ s.d.update(has_building_construction=False,free_housing=29)
 assert s.emergency('prepare_homes')
 s.d['free_housing']=-10
 assert not s.emergency('prepare_homes')
+
+def verify_housing_coverage():
+    common=game/'common'
+    native=get(parse(read(common/'colony_automation_exceptions/00_crisis_exceptions.txt')),'automate_building_housing')
+    early=exc['sst_prepare_homes']
+    for rule in (native,early):
+        assert get(rule,'category')=='planet_automation_housing' and get(rule,'emergency')=='yes'
+    urban=parse(read(common/'districts/00_urban_districts.txt'))
+    ring=parse(read(common/'districts/04_ringworld_districts.txt'))
+    failures=[]
+    for world in ('standard','shattered_ring_world','ring_world'):
+        full=world=='ring_world'
+        for kind in ('city','hive','nexus'):
+            district=('district_rw_' if full else 'district_')+kind
+            potential=get(get(ring if full else urban,district),'potential')
+            for housing in (-10,0,29,30):
+                r=Run(uses_district_set=[world],free_housing=housing,organic_pops_last_month_growth=5,
+                      is_regular_empire=kind=='city',is_gestalt=kind!='city',
+                      is_hive_empire=kind=='hive',is_machine_empire=kind=='nexus')
+                assert r.test(potential),(world,district,'district not eligible')
+                native_on=r.test(get(native,'available'))
+                mod_on=r.emergency('prepare_homes')
+                assert native_on==(housing<0)
+                # A negative housing trigger alone is insufficient without a legal priority district.
+                native_match=native_on and district in keys(get(native,'prio_districts'))
+                mod_match=mod_on and district in keys(get(early,'prio_districts'))
+                fallback=full and kind!='nexus' and housing<0
+                expected=(housing<0 and not fallback, fallback or 0<=housing<30)
+                if (native_match,mod_match)!=expected or mod_on!=expected[1]:
+                    failures.append((world,district,housing,native_match,mod_match,mod_on,expected))
+    for guard in (dict(is_ai=True),dict(has_building_construction=True),dict(has_carrier_flag=['sst_bypass@owner'])):
+        for housing in (-10,29):
+            r=Run(uses_district_set=['ring_world'],free_housing=housing,is_regular_empire=True,**guard)
+            assert not r.emergency('prepare_homes'),(guard,housing)
+    assert not failures,('native match, mod match, mod active, expected matches',failures)
+
+verify_housing_coverage()
 s.d.update(has_research_designation=True,has_mining_designation=False,flow_minerals=-10,stock_minerals=60,is_hive_empire=True,is_gestalt=True)
 assert not s.plans()
 s.d.update(stock_minerals=61)
