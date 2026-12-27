@@ -103,7 +103,7 @@ def _mv_groups():
             mathv('mvsize','prev.trigger:pop_group_size')+' } '+
             Cond('root = { '+check('mvsize','>=',100)+' }',block(use))+' }')
 
-def move13_calc():
+def move13_calc(*,search_all=False):
     names='pair manual auto ok known e u eta slots group tries best food policy dom free drone gain feed'.split()
     steps=[mathv('mv'+k,0) for k in names]+_mv_countries()
     # Disjoint sets by construction: donor has no local openings at all,
@@ -119,7 +119,7 @@ def move13_calc():
         Cond('OR = { is_capital = yes colony_age > 60 } root = { '+p10gt('mvdom')+' '+p10gt('mvrate')+' }',
              'root = { '+block([mathv('mvsourceauto',1),mathv('mvctime',100,('/','sst_mvrate')),ceil('mvctime')])+' }'),
         _mv_groups()]
-    steps += [Cond(p10gt('wlneeda'),'every_owned_planet = { limit = { '+donor+' } '+block(home)+' }'),
+    steps += [Cond('always = yes' if search_all else p10gt('wlneeda'),'every_owned_planet = { limit = { '+donor+' } '+block(home)+' }'),
         Cond(p10gt('mvok'),block([mathv('mvgain','sst_mvspan',('*','sst_py')),mathv('mvfeed','sst_mvwant')])),
         mathv('mvleft','sst_jbalance_alloys',('+','sst_mvgain'),('*',-1)),low('mvleft'),
         mathv('mvbalance','sst_mvraw',('-','sst_mvfeed')),

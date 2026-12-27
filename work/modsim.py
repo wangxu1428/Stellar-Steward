@@ -100,6 +100,14 @@ class Run:
             elif k=='else':
                 assert last is not None
                 if not last:self.execute(v)
+            elif k=='while':
+                # The generated loops have one literal count, never an
+                # unbounded game-state condition or a mutation of the bound.
+                counts=allv(v,'count')
+                if len(counts)!=1 or not str(counts[0]).isdigit() or 'limit' in keys(v):
+                    raise ValueError('Expected a fixed-count while')
+                body=[row for row in v if row[0]!='count']
+                for _ in range(int(counts[0])):self.execute(body)
             elif k in ('every_owned_starbase','every_owned_megastructure','every_owned_planet','every_owned_leader','every_owned_pop_group','every_relation','every_subject'):
                 parent=self.d
                 for record in parent.get(k,[]):

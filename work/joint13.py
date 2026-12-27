@@ -70,7 +70,7 @@ def long13_pages():
           '§YNext investment§!  '+e+'\\n\\nBudget after selected fleet, project and edicts. One extra action at a time. Migration pair [Root.sst_mvpair], build choices [Root.sst_bdcount], short routes [Root.sst_rtcount].\\nRefresh after acting. Manual confirmation.'))
         opts.append(B(dest,title,when=g))
     work=long13_steps+[rd(k,2) for k in ('lgremain','lgmove','bdvalue','lgscore','bdlabpoints','bdalloys','lgneed','xpsurplus','lgrisk','lgdiff')]
-    cpage(901,'长期推演 · 下一项投资','Next investment',d,work,opts+[see]+links+[home11,p10set,close])
+    cpage(901,'长期推演 · 下一项投资','Next investment',d,work,opts+[see,B(1001,'sst_nav_1001')]+links+[home11,p10set,close])
     summary=[]
     for xp in [False,True]:
         for mv in [False,True]:

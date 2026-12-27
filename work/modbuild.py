@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/joint13'
+stage=home/'tmp/joint14-player'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.13.1'
+version='0.14.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -237,15 +237,20 @@ def rd(k,n=0):
     return f'multiply_variable = {{ which = sst_{k} value = {10**n} }} round_variable = sst_{k} divide_variable = {{ which = sst_{k} value = {10**n} }}'
 def block(body):return '\n'.join(body)
 _joint_defs={}
+_joint_calls={}
 def joint_effect(text):
-    # Reuse exact programs and common prefixes. Scripted effects keep the
-    # invoking country scope and do not schedule a monthly background job.
+    # A common prefix must be a sibling call, not a parent. On 4.6.2 six
+    # nested scripted calls fail during C++ post-init, even on unopened pages.
     if text not in _joint_defs:
         prefix=max((p for p in _joint_defs if text.startswith(p+'\n')),default='',key=len)
-        body=_joint_defs[prefix][0]+' = yes'+text[len(prefix):] if prefix else text
+        body=text[len(prefix)+1:] if prefix else text
+        if prefix and (body.lstrip().startswith(('else','else_if')) or prefix.count('{')!=prefix.count('}')):
+            prefix=''
+            body=text
         key='sst_joint_calc_'+str(len(_joint_defs))
         _joint_defs[text]=(key,body)
-    return _joint_defs[text][0]+' = yes'
+        _joint_calls[text]=(_joint_calls[prefix]+'\n' if prefix else '')+key+' = yes'
+    return _joint_calls[text]
 def render(i,cn,en,desc,work,options,pic='engineering_research'):
     p='sstew.'+str(i)
     code=block(work)
@@ -476,6 +481,10 @@ exec(compile((home/'tech12.py').read_text(encoding='utf8'),'tech12.py','exec'))
 exec(compile((home/'joint12.py').read_text(encoding='utf8'),'joint12.py','exec'))
 for unit13 in ('move13','build13','draw13','growth13','route13','frontier13','joint13'):
     exec(compile((home/(unit13+'.py')).read_text(encoding='utf8'),unit13+'.py','exec'))
+for unit14 in ('labor14','yard14','flow14','crisis14','joint14','hzpages14'):
+    exec(compile((home/(unit14+'.py')).read_text(encoding='utf8'),unit14+'.py','exec'))
+joint14_init()
+crisis14_init(1001,'sst_nav_1001')
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):

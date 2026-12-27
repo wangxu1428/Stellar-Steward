@@ -15,6 +15,17 @@ from joint11_checks import n_fleet,n_routes,n_world,n_joint
 from joint12_checks import n_deep,n_reserve,n_pairs,n_duration,n_yard,tech12_stats
 from joint13_checks import n_move,n_build,n_draw,n_growth,n_joined,n_cards
 from modbuild import stage,root,version,modfile,home
+from effect_guard import verify_program,check_examples
+from yard14_checks import verify_yard14
+from labor14_checks import verify_labor14
+from flow14_checks import verify_flow14
+from crisis14_checks import verify_crisis14
+from joint14_checks import verify_joint14
+from hzpages14_checks import verify_hzpages14
+_joint14_checks=dict(depth=verify_program(root),guard=check_examples(),
+                     reinforcement=verify_yard14(),staffing=verify_labor14(),
+                     settlement=verify_flow14(),contingency=verify_crisis14(),
+                     schedules=verify_joint14(),pages=verify_hzpages14())
 def digest(data):return hashlib.sha256(data).hexdigest()
 def package(out):
     out.mkdir(parents=True,exist_ok=True)
@@ -47,7 +58,7 @@ def package(out):
         'catalog':tech12_stats,'deep_checks':n_deep,'reserve_checks':n_reserve,'joint12_pairs':n_pairs,
         'order_duration_checks':n_duration,'yard_timing_checks':n_yard,'migration_checks':n_move,
         'construction_checks':n_build,'probability_checks':n_draw,'growth_checks':n_growth,
-        'long_plan_checks':n_joined,'catalog_route_checks':n_cards}
+        'long_plan_checks':n_joined,'catalog_route_checks':n_cards,'joint14':_joint14_checks}
     print(json.dumps(info,ensure_ascii=False))
     return target,info
 if __name__=='__main__':package(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else home/'dist')
