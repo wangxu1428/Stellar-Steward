@@ -1,0 +1,61 @@
+{
+  "device": "NVIDIA L4",
+  "count": 65536,
+  "seed": 28199014,
+  "months": 24,
+  "mode": "cpu_vs_cuda",
+  "errors": 0,
+  "compared_fields": 1703936,
+  "feasible": 20859,
+  "cases_with_orders": 57626,
+  "reasons": {
+    "upfront": 3754,
+    "untradable": 11855,
+    "order_cap": 16593,
+    "trade_negative": 28696,
+    "trade_reserve": 33149
+  },
+  "traps": 8,
+  "first_example": {
+    "required": {
+      "M": 1,
+      "E": 0,
+      "F": 0,
+      "A": 0,
+      "C": 0
+    },
+    "orders": {
+      "M": 1,
+      "E": 0,
+      "F": 0,
+      "A": 0,
+      "C": 0
+    },
+    "end": {
+      "M": 23976,
+      "E": 0,
+      "F": 0,
+      "A": 0,
+      "C": 0,
+      "T": 0
+    },
+    "monthly_trade": 1000,
+    "feasible": false,
+    "reasons": [
+      "trade_reserve"
+    ],
+    "first": 0,
+    "first_short": null,
+    "first_cut": null,
+    "first_reserve": {
+      "month": 0,
+      "resource": "T",
+      "missing": 1000
+    }
+  },
+  "reference_seconds": 9.896,
+  "field_errors": 0,
+  "seconds": 10.127,
+  "sha256": "b146fd1cfdff8e1f969a7e76108684552ef87569c29aefb829a4252490ca05e8",
+  "scope": "Synthetic paths only. No game executable or saves on this node."
+}
