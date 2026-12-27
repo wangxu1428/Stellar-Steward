@@ -89,6 +89,14 @@ class Run:
                     if self.test(get(v,'limit',[])):self.execute(v)
                 self.d=parent
             elif k in ('root','owner','prev','federation'):self.execute(v)
+            elif k.startswith('event_target:'):
+                # Only the target's identity survives in this fixture model.
+                # See scripted_effects/01_start_of_game_effects.txt, human_species.
+                assert all(op=='save_event_target_as' for op,_,_ in v),v
+                parent=self.d
+                self.d=dict(name=self.targets[k[13:]])
+                try:self.execute(v)
+                finally:self.d=parent
             elif k=='save_event_target_as':self.targets[v]=self.d.get('name','unnamed')
             elif k=='clear_variable':self.m.pop(v,None)
             elif k in ('carrier_event','country_event'):pass

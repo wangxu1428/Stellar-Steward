@@ -25,21 +25,12 @@ def _wltake(k,gate='',target=False):
         use += [sub(slot,'sst_wln'),sub(demand,'sst_wln'),sub('wlpool','sst_wln'),
                 sub('wllocal','sst_wln'),inc('wl'+k,'sst_wln'),inc('wlhere'+k,'sst_wln'),
                 inc('wlhere','sst_wln')]
-        body.append(Cond('can_work_specific_job = '+j+' root = { '+gate+' '+p10gt('wlpool')+' '+p10gt(slot)+' '+p10gt(demand)+' }',
+        body.append(Cond('root = { '+gate+' '+p10gt('wlpool')+' '+p10gt(slot)+' '+p10gt(demand)+' } can_work_specific_job = '+j,
                          'root = { '+block(use)+' }'))
     return block(body)
 
-def _wl_planets():
-    begin=[mathv('wlhere',0),mathv('wllocal','prev.trigger:num_unemployed',('/',100)),floor('wllocal')]
-    begin.extend(mathv('wlhere'+k,0) for k in _wljobs)
-    planet=['root = { '+block(begin)+' }']
-    for jobs in _wljobs.values():
-        for j in jobs:
-            k='wlv_'+j
-            planet.append(Cond('has_available_jobs = '+j,
-              'root = { '+mathv(k,'prev.value:sst_wlopen_'+j,('/',100))+' '+floor(k)+' }',
-              'root = { '+mathv(k,0)+' }'))
-    people=['root = { '+block([mathv('wlpool','prev.trigger:pop_group_size',('/',100)),floor('wlpool'),_wlcap('wlpool','wllocal')])+' }']
+def _wl_assign():
+    people=[]
     people.extend(_wltake(k) for k in 'efmc')
     people.append(_wltake('a',p10eq('wlsci',0)))
     # Three research groups maximum, matching the national search. Use its
@@ -48,15 +39,114 @@ def _wl_planets():
     for i,k in enumerate('pst'):people.append(_wltake(k,p10eq('plan_slow',i)))
     for k in 'pst':people.append(_wltake(k))
     people.append(_wltake('a',p10eq('wlsci',1)))
-    planet.append('every_owned_pop_group = { limit = { is_unemployed = yes root = { '+p10gt('wllocal')+' } } '+block(people)+' }')
+    return block(people)
+
+def _wl_planets():
+    # The original demand and local openings determine eligibility ONCE in
+    # logical terms. Never bucket by the shrinking balances: a subsequent
+    # pass could then revisit a group/planet or skip it altogether.
+    tiers=range(1,len(_wljobs)+1)
+    demand={k:('wlarts' if k=='c' else 'wlneed'+k if k in _wlres else 'wlroom') for k in _wljobs}
+    waiting='OR = { '+' '.join(p10gt(v) for v in dict.fromkeys(demand.values()))+' }'
+    fragments=[]
+    def reuse(body):
+        text=block(body)
+        fragments.append(text)
+        return joint_effect(text)
+    # Count distinct useful roles, not unrelated skills, vacancies a group
+    # cannot work, or job aliases for a single national production need.
+    classify=[mathv('wlpool','prev.trigger:pop_group_size',('/',100)),floor('wlpool'),
+              _wlcap('wlpool','wllocal'),mathv('wldegree',0)]
+    score=[]
+    for k,jobs in _wljobs.items():
+        valid='OR = { '+' '.join('AND = { root = { '+p10gt('wlopen_'+j)+' } can_work_specific_job = '+j+' }' for j in jobs)+' }'
+        score.append(Cond(valid,'root = { '+inc('wldegree',1)+' '+mathv('wloffers'+k,1)+' }'))
+    score_call=reuse(['root = { '+block(classify)+' }',Cond('root = { '+p10gt('wlpool')+' }',block(score))])
+    group='every_owned_pop_group = { limit = { is_unemployed = yes root = { '+p10gt('wllocal')+' } } '
+    # If just one requested role remains, no group ordering can free a
+    # second role. Take one pass but still verify each exact job/slot pair.
+    assign_call=reuse([group+Cond('root = { '+p10eq('wlgroupturn',0)+' }',
+                                  'root = { '+block(classify)+' }',score_call),
+                       Cond('root = { '+check('wldegree','=','sst_wlgroupturn')+' }',_wl_assign()),'}'])
+    begin=[mathv('wlhere',0),mathv('wllocal','prev.trigger:num_unemployed',('/',100)),floor('wllocal')]
+    begin.extend(mathv('wlhere'+k,0) for k in _wljobs)
+    begin.extend(mathv('wloffers'+k,0) for k in _wljobs)
+    begin.extend(mathv('wlgroups'+str(i),0) for i in tiers)
+    planet=['root = { '+block(begin)+' }']
+    for k,jobs in _wljobs.items():
+        for j in jobs:
+            slot='wlv_'+j
+            planet.append(Cond('root = { '+p10gt('wlinitial'+k)+' } has_available_jobs = '+j,
+                'root = { '+block([mathv(slot,'prev.value:sst_wlopen_'+j,('/',100)),floor(slot),
+                                   mathv('wlopen_'+j,'sst_'+slot)])+' }',
+                'root = { '+mathv('wlopen_'+j,0)+' '+mathv(slot,0)+' }'))
+    mark=[Cond(p10eq('wldegree',i),mathv('wlgroups'+str(i),1)) for i in tiers]
+    width=[mathv('wlwidth',0,*[('+','sst_wloffers'+k) for k in _wljobs])]
+    width.append(Cond(p10eq('wlturn',1),block([Cond(p10eq('wlwidth',i),mathv('wlworlds'+str(i),1)) for i in tiers if i>1])))
+    rank=group+score_call+' root = { '+block(mark)+' } } root = { '+block(width)+' }'
+    planet.append(Cond('root = { '+p10eq('wltrial',0)+' }','root = { '+mathv('wlwidth',1)+' }',rank))
+    passes=[]
+    for i in tiers:
+        passes.append(Cond('root = { '+p10gt('wllocal')+' '+p10gt('wlgroups'+str(i))+' '+waiting+' }',
+                          'root = { '+mathv('wlgroupturn',i)+' } '+assign_call))
+    available=[mathv('wloptions',0)]+[Cond(p10gt(v),inc('wloptions',1)) for v in demand.values()]
+    assign=['root = { '+block(available)+' }',Cond('root = { OR = { '+p10eq('wlwidth',1)+' '+p10eq('wloptions',1)+' } }',
+        'root = { '+mathv('wlgroupturn',0)+' } '+assign_call,block(passes))]
     end=[Cond(p10gt('wlhere'),block([inc('wlcount',1),inc('wlworkers','sst_wlhere')]))]
+    # Retry only if a planet that staffed something still has an opening
+    # for an unmet role. A different order cannot invent a new opening.
+    left=[Cond(p10or(*[p10gt('wlv_'+j) for j in jobs]),mathv('wlspare'+k,1))
+          for k,jobs in _wljobs.items()]
+    end.append(Cond(p10eq('wltrial',0)+' '+p10gt('wlhere'),block(left)))
     for group,roles in [('industry','efmca'),('study','pst')]:
         end.append(mathv('wlsum',0,*[('+','sst_wlhere'+k) for k in roles]))
         end.append(Cond(check('wlsum','>','sst_wl'+group),block([
-            mathv('wl'+group,'sst_wlsum'),'prev = { save_event_target_as = sst_wl'+group+' }',
+            mathv('wl'+group,'sst_wlsum'),Cond(p10eq('wltrial',0),
+                'prev = { save_event_target_as = sst_wlfast'+group+' }',
+                'prev = { save_event_target_as = sst_wlsorted'+group+' }'),
             *[mathv('wl'+group+k,'sst_wlhere'+k) for k in roles]])))
-    planet.append('root = { '+block(end)+' }')
-    return 'every_owned_planet = { limit = { num_unemployed >= 100 } '+block(planet)+' }'
+    assign.append('root = { '+block(end)+' }')
+    planet.append(Cond('root = { '+check('wlwidth','=','sst_wlturn')+' }',block(assign)))
+    sweep=reuse(['every_owned_planet = { limit = { num_unemployed >= 100 root = { '+waiting+' } }',*planet,'}'])
+    # Only revisit degree classes actually present. Initializing the helper
+    # scratch variables here also lets render() clear them on every exit.
+    scratch=sorted(set(re.findall(r'set_variable = \{ which = sst_(wl\w+)',block(fragments))))
+    steps=[mathv(key,0) for key in scratch]
+    steps.extend(mathv('wlinitial'+k,'sst_'+v) for k,v in demand.items())
+    steps.extend(available+[mathv('wlinitialroles','sst_wloptions')])
+    # Record explicitly the mutable budget, counters and two per-world
+    # breakdowns. Never rewrite the script body to rename variables.
+    inputs=['room','arts','targetp','targets','targett',*['need'+k for k in 'efmca']]
+    out=[*_wljobs,'count','workers','lab','industry','study',
+         *['industry'+k for k in 'efmca'],*['study'+k for k in 'pst']]
+    steps.extend([mathv('wltrial',0),mathv('wlpick',0),mathv('wlturn',1)])
+    steps.extend(mathv('wlstart_'+k,'sst_wl'+k) for k in inputs)
+    steps.append(Cond(waiting,sweep))
+    retry=check('wlinitialroles','>',1)+' '+p10or(*[
+        p10gt('wlspare'+k)+' '+p10gt(v) for k,v in demand.items()])
+    second=[mathv('wltrial',1)]
+    second.extend(mathv('wlfast_'+k,'sst_wl'+k) for k in inputs+out)
+    second.extend(mathv('wl'+k,'sst_wlstart_'+k) for k in inputs)
+    second.extend(mathv('wl'+k,0) for k in out)
+    for i in tiers:
+        gate=waiting if i==1 else p10gt('wlworlds'+str(i))+' '+waiting
+        second.append(Cond(gate,mathv('wlturn',i)+' '+sweep))
+    def compare(k,op):return check('wl'+k,op,'sst_wlfast_'+k)
+    protect=' '.join(compare(k,'>=') for k in 'efmc')
+    improve=[compare(k,'>') for k in 'efmc']
+    for mode,key in enumerate(('a','lab')):
+        improve.append(p10eq('wlsci',mode)+' '+p10or(compare(key,'>'),compare(key,'=')+' '+compare('workers','>')))
+    restore=[mathv('wl'+k,'sst_wlfast_'+k) for k in inputs+out]
+    second.append(Cond(protect+' '+p10or(*improve),mathv('wlpick',1),block(restore)))
+    steps.append(Cond(retry,block(second)))
+    # Alias only the winner into the public targets. A losing placement
+    # must not supply a planet name for either displayed category.
+    for kind in ('industry','study'):
+        for idx,source in enumerate(('fast','sorted')):
+            key='event_target:sst_wl'+source+kind
+            steps.append(Cond(p10gt('wl'+kind)+' '+p10eq('wlpick',idx)+' exists = '+key,
+                              key+' = { save_event_target_as = sst_wl'+kind+' }'))
+    return block(steps)
 
 def world11_calc():
     w=[mathv('wl'+k,0) for k in [*_wljobs,'count','workers','lab','sci','room','industry','study',
@@ -113,11 +203,17 @@ def _wl_pages():
     main=nav(731,'多星球岗位分配','Multi-planet staffing')
     costs=nav(732,'按实际可配人数重算','Revised balance')
     buttons=[nav(733,'民生与冶金优先星球','Priority production world'),nav(734,'科研优先星球','Priority research world'),costs,home,close]
-    cn='\\n可调配 [Root.sst_wlworkers] 人，涉及 [Root.sst_wlcount] 星。每组 100 人。\\n发电 [Root.sst_wle]　农业 [Root.sst_wlf]　采矿 [Root.sst_wlm]　消费品 [Root.sst_wlc]\\n冶金 [Root.sst_wlforge] / [Root.sst_pgroups]　尚缺 [Root.sst_wlneeda] 组\\n物理 [Root.sst_wlp]　社会 [Root.sst_wls]　工程 [Root.sst_wlt]\\n\\n逐星按失业人口组与合格空岗估算，未满整组略过。仅作建议，不自动调岗。'
-    en='\\n[Root.sst_wlworkers] people on [Root.sst_wlcount] worlds, 100 per group.\\nPower [Root.sst_wle]   Food [Root.sst_wlf]   Mines [Root.sst_wlm]   Goods [Root.sst_wlc]\\nForge [Root.sst_wlforge] / [Root.sst_pgroups], missing [Root.sst_wlneeda]\\nPhys [Root.sst_wlp]   Soc [Root.sst_wls]   Eng [Root.sst_wlt]\\n\\nLocal idle groups and eligible openings only. Partial groups skipped. No reassignment.'
-    cpage(731,'多星球 · 岗位分配','Planet staffing',match_group([
-        (p10eq('wlsci',1),'先保民生，再按科研偏好分岗，余力补合金。'+cn,'Basics first, then research and alloys.'+en),
-        ('always = yes','先保民生，再补合金，最后扩科研。'+cn,'Basics first, then alloys and research.'+en)]),plan,buttons)
+    cn='\\n可调配 [Root.sst_wlworkers] 人，涉及 [Root.sst_wlcount] 星。每组 100 人。\\n发电 [Root.sst_wle]　农业 [Root.sst_wlf]　采矿 [Root.sst_wlm]　消费品 [Root.sst_wlc]\\n冶金 [Root.sst_wlforge] / [Root.sst_pgroups]　尚缺 [Root.sst_wlneeda] 组\\n物理 [Root.sst_wlp]　社会 [Root.sst_wls]　工程 [Root.sst_wlt]\\n\\n只计整组，按合格空岗估算，不自动调岗。'
+    en='\\n[Root.sst_wlworkers] people on [Root.sst_wlcount] worlds, 100 per group.\\nPower [Root.sst_wle]   Food [Root.sst_wlf]   Mines [Root.sst_wlm]   Goods [Root.sst_wlc]\\nForge [Root.sst_wlforge] / [Root.sst_pgroups], missing [Root.sst_wlneeda]\\nPhys [Root.sst_wlp]   Soc [Root.sst_wls]   Eng [Root.sst_wlt]\\n\\nEligible openings and whole groups only. No reassignment.'
+    rows=[]
+    for mode,priority,label in [(1,'先保民生，再扩科研，余力补合金。','Basics, research, then alloys.'),
+                                (0,'先保民生，再补合金，最后扩科研。','Basics, alloys, then research.')]:
+        for tried,pick,result,method in [(0,0,'按各星现有岗位分配。','Local matching.'),
+            (1,0,'比较两种顺序后保留原分配。','Kept the first of two plans.'),
+            (1,1,'比较后优先安排选择较少的星球和人口组。','The plan prioritizing constrained worlds and groups won.')]:
+            gate=' '.join([p10eq('wlsci',mode),p10eq('wltrial',tried),p10eq('wlpick',pick)])
+            rows.append((gate,priority+result+cn,label+' '+method+en))
+    cpage(731,'多星球 · 岗位分配','Planet staffing',rows,plan,buttons)
     def rows(labels):
         return '\\n'.join(name+'   [Root.sst_wld_'+r+']   /   [Root.sst_wlend_'+r+']' for r,name in zip(_wlres.values(),labels))
     cpage(732,'供需 · 把空岗算进去','Staffing-adjusted supply',(

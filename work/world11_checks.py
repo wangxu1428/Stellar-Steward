@@ -28,7 +28,15 @@ def verify_world11():
         assert z['wlcount']<=len(planets)
         for k,v in base.items():assert z[k]==v
         n+=1
-        return z,r.targets
+        # The two private candidate names must resolve to the selected
+        # public name, including rollback when the sorted plan loses.
+        winner='sorted' if z['wlpick'] else 'fast'
+        for kind in ('industry','study'):
+            pub='sst_wl'+kind
+            if z['wl'+kind]:
+                assert r.targets[pub]==r.targets['sst_wl'+winner+kind]
+            else:assert pub not in r.targets
+        return z,{k:v for k,v in r.targets.items() if not k.startswith(('sst_wlfast','sst_wlsorted'))}
     alone=planet('A',{'foundry':200,'physicist':300},[person(100,'foundry','physicist')])
     b=planet('B',{'biologist':100,'engineer':100},[person(100,'biologist'),person(100,'engineer')])
     mixed=planet('C',{'foundry':900},[person(500,'foundry',idle=False),person(100,'miner')])
@@ -41,10 +49,70 @@ def verify_world11():
     assert (z['wlforge'],z['wllab'],z['wlshort'],z['wld_minerals'])==(0,1,180,6)
     z,t=sample([alone],plan_mode=1,jwar=1)
     assert (z['wlforge'],z['wllab'])==(1,0)
+    # In 0.11 the flexible group consumed the only foundry first. Neither
+    # the inflexible group nor the second, single-purpose world got a job.
+    # Check against an independent exhaustive assignment of two groups to
+    # one national forge and one national science opening in either layout.
+    from itertools import product
+    skills=[('foundry',),('physicist',),('foundry','physicist')]
+    for a,b2,split,mode in product(skills,skills,[False,True],[0,1]):
+        feasible=[(i,j) for i in (None,)+a for j in (None,)+b2 if i is None or i!=j]
+        preferred='physicist' if mode else 'foundry'
+        expected=max((sum(x is not None for x in row),int(preferred in row)) for row in feasible)
+        slots={'foundry':100,'physicist':100}
+        # Same physical openings on both worlds. Only qualifications differ.
+        pops=[person(100,*a),person(100,*b2)]
+        worlds=([planet('A',slots,pops[:1]),planet('B',slots,pops[1:])] if split
+                else [planet('L',slots,pops)])
+        z,t=sample(worlds,plan_mode=mode,supply=1.5)
+        result=(z['wlworkers']/100,z['wllab'] if mode else z['wlforge'])
+        assert result==expected,(a,b2,split,mode,result,expected)
+        assert z['wlcount']==(expected[0] if split else 1)
+        if a==skills[2] and b2==skills[0] and split:
+            assert t==dict(sst_wlindustry='B',sst_wlstudy='A')
+    # A three-way chain must retain its original classification throughout
+    # the passes even after energy and mineral shortages have been filled.
+    from itertools import permutations
+    roles=['technician','miner','foundry']
+    slots={j:100 for j in roles}
+    chain=[person(100,*roles[:i]) for i in (3,2,1)]
+    for seq in permutations(chain):
+        for worlds in [[planet('L',slots,seq)],
+                       [planet(str(i),slots,[p]) for i,p in enumerate(seq)]]:
+            z,t=sample(worlds,end_energy=-360,end_minerals=-240,supply=0)
+            assert (z['wlworkers'],z['wle'],z['wlm'],z['wlforge'])==(300,1,1,1)
+            assert z['wlcount']==len(worlds)
+            assert (z['wlend_energy'],z['wlend_minerals'])==(0,0)
+    # Idle groups too small to fill a job, non-idle specialists, unused
+    # roles, and partial vacancies must not inflate the world's degree.
+    narrow=planet('N',{'foundry':100,'physicist':100,'miner':100,'engineer':99},
+                  [person(100,'foundry','miner','engineer'),person(99,'physicist'),person(100,'physicist',idle=False)])
+    z,t=sample([alone,narrow])
+    assert (z['wlworkers'],z['wlforge'],z['wllab'])==(200,1,1)
+    assert t==dict(sst_wlindustry='N',sst_wlstudy='A')
     assert sample([b],jwar=1,pleft=20)[0]['wllab']==0
     assert sample([b],supply=1.499)[0]['wllab']==0
     assert sample([b],end_consumer_goods=89)[0]['wllab']==0
     assert sample([b],end_consumer_goods=90)[0]['wllab']==1
+    # Bit masks 1, 2, 4 are power, food, minerals. The sorted order alone
+    # gets three groups here. Direct order gets four and must be retained.
+    def roles_for(mask):
+        return [j for i,j in enumerate(('technician','farmer','miner')) if mask & (1<<i)]
+    masks=[7,1,5,3,6,1]
+    worlds=[planet(name,{j:100 for j in roles_for(slots)},
+                   [person(100,*roles_for(m)) for m in masks[2*i:2*i+2]])
+            for i,(name,slots) in enumerate(zip('ABC',[1,7,6]))]
+    z,t=sample(worlds,end_energy=-720,end_food=-360,end_minerals=-480,supply=0,pgroups=0)
+    assert (z['wltrial'],z['wlpick'],z['wlworkers'],z['wle'],z['wlf'],z['wlm'])==(1,0,400,2,1,1)
+    assert (z['wlindustry'],z['wlindustrye'],z['wlindustryf'],t)==(2,1,1,{'sst_wlindustry':'B'})
+    assert (z['wlend_energy'],z['wlend_food'],z['wlend_minerals'])==(0,0,-240)
+    # Constrained order can win too. Each headline must follow its own
+    # winning planet, not the first foundry in the direct pass.
+    z,t=sample([alone,planet('Spec',{'foundry':100},[person(100,'foundry')])])
+    assert (z['wltrial'],z['wlpick'],z['wlworkers'])==(1,1,200)
+    assert t=={'sst_wlindustry':'Spec','sst_wlstudy':'A'}
+    z,t=sample([planet('Forge',{'foundry':100},[person(100,'foundry')])])
+    assert z['wltrial']==0 and z['wlforge']==1
     assert sample([planet('D',{'foundry':99},[person(200,'foundry')])])[0]['wlworkers']==0
     assert sample([planet('D',{'foundry':300},[person(99,'foundry'),person(99,'foundry')])])[0]['wlworkers']==0
     assert sample([planet('D',{'foundry':100},[person(200,'fabricator')])])[0]['wlworkers']==0

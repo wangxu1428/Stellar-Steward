@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/joint11'
+stage=home/'tmp/joint12'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.11.0'
+version='0.12.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -455,7 +455,10 @@ exec(compile((home/'war.py').read_text(encoding='utf8'),'war.py','exec'))
 exec(compile((home/'civil.py').read_text(encoding='utf8'),'civil.py','exec'))
 exec(compile((home/'planner10.py').read_text(encoding='utf8'),'planner10.py','exec'))
 exec(compile((home/'joint11.py').read_text(encoding='utf8'),'joint11.py','exec'))
+exec(compile((home/'fleet12.py').read_text(encoding='utf8'),'fleet12.py','exec'))
 exec(compile((home/'package11.py').read_text(encoding='utf8'),'package11.py','exec'))
+exec(compile((home/'tech12.py').read_text(encoding='utf8'),'tech12.py','exec'))
+exec(compile((home/'joint12.py').read_text(encoding='utf8'),'joint12.py','exec'))
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
