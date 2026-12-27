@@ -184,6 +184,18 @@ def _evidence(profile):
                  'Unsettled forecast changed')
         predictions.pop()
     session['attrition']=events
+    if plan.get('casualties')==1:
+        from .casualty import parse_casualty,summarize_casualty
+        observed=parse_casualty(text,plan['run_id'])
+        _require(all(start<=program.day(r['date'])<=stop for r in observed),'Out of range casualty')
+        session['casualties']=summarize_casualty(observed)
+    if 'technology' in plan:
+        from .technology import parse_technology
+        census=parse_technology(text,plan['run_id'],plan['technology'])
+        _require([r['date'] for r in census]==[r['date'] for r in stages],'Missing science checkpoint')
+        session['science']=dict(checkpoints=len(census),keys=len(plan['technology']['roster']),
+                                census_digest=plan['technology']['digest'],
+                                end_date=census[-1]['date'],end_known=len(census[-1]['researched']))
     if plan.get('civil')==1:
         pulses=civil.parse_civil(text,plan['run_id'])
         _require([item['date'] for item in pulses]==[frame['date'] for frame in frames[1:]],
@@ -232,6 +244,7 @@ def audit(profile,*,fixtures=True):
                 error_lines=len(err.splitlines()),script_alerts=suspect,
                 advisor=session['advisor'],closure=session.get('closure'),exit_code=session.get('exit_code'),
                 civil=session.get('civil'),
+                science=session.get('science'),casualties=session.get('casualties'),
                 active_difficulty_modifiers=active,unknown_difficulty_rows=sum(bool(x['unknown']) for x in diffs),
                 loss_date=session.get('loss'),last_date=frames[-1]['date'],
                 attrition=dict(Counter(event['kind'] for event in session['attrition'])),

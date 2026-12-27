@@ -104,7 +104,7 @@ def _schedule(start,stop,template,controller):
     rows+= [f'{date(stop)} = "save sstlab_final"',f'{date(stop+1)} = "game_paused true"']
     return '\n'.join(rows),sorted(checkpoints)
 
-def _events(tag,template,controller):
+def _events(tag,template,controller,*,census=False):
     entry='SSTLAB|1|'+tag+'|'
     def log(field):return 'log = "'+entry+field+'|[GetDate]"'
     def event(n,body):
@@ -139,6 +139,9 @@ def _events(tag,template,controller):
         if controller=='sprint_reference':flag='NOT = { '+flag+' }'
         measure+='\nif = { limit = { '+flag+' } log = "SST_ARM|'+tag+'|'+controller+'|[GetDate]" }'
     if controller=='advisor':measure+='\n'+advisor.advisor_effect()
+    if census:
+        from .technology import technology_effect
+        measure+='\n'+technology_effect(tag)
     op='country_event = { id = sstobs.1 }\n'+measure+'\n'+log('OPEN')
     if template=='smoke':op+='\ncountry_event = { id = sstcr.1 }'
     output.append(event(2,op))
@@ -229,9 +232,20 @@ show_startup_game_info="Corona Borealis v4.6"
                     encoding='utf8',newline='\n')
     files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
            attrition.attrition_files(tag)|civil.civil_files(tag))
+    extra={}
+    if game is not None and template in ('contingency','smoke'):
+        from .casualty import casualty_files
+        from .technology import technology_files
+        science,table=technology_files(tag,_sprint_sources(game))
+        casualties=casualty_files(tag)
+        if set(files)&(science.keys()|casualties.keys()) or set(science)&set(casualties):
+            raise ValueError('Overlapping lab components')
+        files.update(science)
+        files.update(casualties)
+        extra=dict(technology=table,casualties=1)
     for fn,body in files.items():
         _write(folder/fn,body)
-    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller']))
+    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller'],census=bool(extra)))
     _write(folder/'common/on_actions/sstlab_load.txt',
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
     mods_on=['mod/'+observer.MOD_KEY+'.mod']
@@ -262,6 +276,7 @@ show_startup_game_info="Corona Borealis v4.6"
             'profile_hash':fingerprint(mods),'checkpoint_dates':list(map(date,checkpoints)),
             'baseline_info':info,'program_version':1,'policy':policy,'civil':1}
     if params['controller']=='advisor':config['advisor']=spec
+    config.update(extra)
     _write(profile/'plan.json',json.dumps(config,indent=2))
     return config
 
