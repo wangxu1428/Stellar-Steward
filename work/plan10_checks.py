@@ -9,7 +9,7 @@ from mega10_checks import verify_mega10
 from itertools import product
 from math import ceil,isclose
 from random import Random
-pages=set(range(601,611))|set(range(621,625))|set(range(631,634))|set(range(641,644))
+pages=set(range(601,612))|set(range(621,625))|set(range(631,634))|set(range(641,644))
 assert pages<=reachable(601)
 assert {112,201,301,501,504,505,506,510,512,515,516}<=reachable(601)
 assert get(get(get(group('edicts')['sst_plan'],'effect'),'hidden_effect'),'country_event')==[('id','=','sstew.601')]
@@ -145,3 +145,25 @@ r.d.update(flow_alloys=-100)
 v=inspect(r,0,240)
 assert v['pmega']==0 and v['mgbest']==2
 print('Planner verified',identities,'structural crossings',cases,'independent allocation searches',technology_cases,'technology checks')
+assert Run().page(611)['earlystatus']==0
+for cat,robot,months,price,loss in product([False,True],[False,True],[60,120,240],[0,1,5],[86,172,281]):
+    feed=250 if loss==86 else 500 if loss==172 else 1045.5
+    r=Run(stock_alloys=660,flow_alloys=1,flow_minerals=160,stock_minerals=4000,
+          stock_food=27000,flow_food=290,price_alloys=price,stock_trade=250,flow_trade=80,
+          is_catalytic_empire=cat,is_robot_empire=robot,every_owned_starbase=[dict(modules={'shipyard':1})])
+    r.execute(parse(policy(amounts(a=loss,f=feed,d=75),4)))
+    r.m['ssw_plan_months']=months
+    p=r.page(611)
+    half=months//2
+    y,b={(False,False):(3,6),(False,True):(4,8),(True,False):(3.75,9),(True,True):(5,12)}[cat,robot]
+    def early_solvent(g):
+        return all(660+m*(1+p['order_alloys']+g*y)-2*loss*(m//3)>=0 for m in range(3,half+1,3))
+    minimum=next(g for g in range(100) if early_solvent(g))
+    assert minimum==p['earlygoal']
+    assert p['early_food']==27000+half*(290+p['order_food']-(minimum*b if cat else 0))-2*feed*(half//3)
+    assert p['early_minerals']==4000+half*(160-(0 if cat else minimum*b)) and p['burstdays']==60
+    assert (p['earlystatus']==3)==(min(p['early_food'],p['early_minerals'])<0)
+    if (cat,robot,months,price,loss)==(False,False,60,0,86):
+        assert (p['pgroups'],p['earlygoal'],p['earlygap'])==(6,12,490)
+    r.choose(611,'sst_close')
+print('Early loss timing verified on 108 scenarios')

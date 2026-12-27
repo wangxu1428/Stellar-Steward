@@ -222,7 +222,7 @@ for j,(z,e,d,zc,ec) in enumerate(p10moves[1:],1):
         gate=p10eq('plan_first',j)+(' '+p10eq('bind',k) if j==7 else '')
         p10desc.append((gate,zh+'\\n\\n推演 [Root.sst_plan_months] 月　月单约 [Root.sst_pspending] 贸易额\\n先保供，再按目标比较。备选单独核算，执行后重算。',
                         en+'\\n\\n[Root.sst_plan_months] months   Orders ~[Root.sst_pspending] trade/mo\\nSupply first. Choose one option, then refresh.'))
-cpage(601,'下一步做什么？','Next move',p10desc,choose_plan(),p10opt+[p10mix,p10compare,p10links,p10set,close])
+cpage(601,'下一步做什么？','Next move',p10desc,choose_plan(),p10opt+[nav(611,'前期连败，撑得住吗？','Early loss stress test'),p10mix,p10compare,p10links,p10set,close])
 opt602=[]
 for a,(zh,en) in enumerate([('均衡','Balanced'),('科研','Research'),('战备','Military'),('传统和飞升','Traditions and ascension')]):
     opt602.append(B(601,L('sst_goal_'+str(a),zh,en),'set_variable = { which = ssw_plan_mode value = '+str(a)+' }'))
@@ -239,7 +239,7 @@ cpage(603,'补缺方案 · 手动确认','Review orders',(
 def mix10(food,quote):
     return ('每月合金净缺 [Root.sst_plan_gap]。不动库存、不买入需增配 [Root.sst_psustain] 组。\\n\\n用库存撑 [Root.sst_plan_months] 月，建议每月买 [Root.sst_order_alloys]，另加 [Root.sst_pgroups] 组。每组 100 劳动力。月耗'+('食物' if food else '矿物')+' [Root.sst_pdraw]。期末仍缺 [Root.sst_pleft]。\\n\\n比较了 [Root.sst_ptrials] 种月单。按投入折价约 [Root.sst_pvalue] 贸易额/月。'+('' if quote else '无合金报价，只算增产。')+'未计转岗损失、建设时间和岗位修正。',
             'Alloy deficit [Root.sst_plan_gap]/mo. Without orders or reserves add [Root.sst_psustain] groups.\\n\\nOver [Root.sst_plan_months] months buy [Root.sst_order_alloys]/mo and add [Root.sst_pgroups] groups of 100 workforce, using [Root.sst_pdraw] '+('food' if food else 'minerals')+'/mo. Still short [Root.sst_pleft].\\n[Root.sst_ptrials] trials. Inputs worth [Root.sst_pvalue] trade/mo. '+('' if quote else 'No alloy quote. ')+'No job bonuses, delays or displaced output.')
-cpage(604,'合金 · 买入还是增产？','Alloy supply',[('is_catalytic_empire = '+('yes' if f else 'no')+' '+check('px_alloys','>' if q else '<=',0),*mix10(f,q)) for f in [False,True] for q in [False,True]],cash10,[nav(610,'合金跌到多少值得买？','Alloy break-even'),p10buy,p10jobs,p10yard,modes,p10home,close])
+cpage(604,'合金 · 买入还是增产？','Alloy supply',[('is_catalytic_empire = '+('yes' if f else 'no')+' '+check('px_alloys','>' if q else '<=',0),*mix10(f,q)) for f in [False,True] for q in [False,True]],cash10,[nav(610,'合金跌到多少值得买？','Alloy break-even'),B(611,'sst_nav_611'),p10buy,p10jobs,p10yard,modes,p10home,close])
 price10=[(p10eq('pfull',0),'库存与净产已能维持这个期限。单为保供，无需增购合金。','Stocks and production already cover this horizon. No alloy order needed.'),
  (check('pfull','>','sst_pcap'),'不买合金需新增 [Root.sst_pfull] 组，但原料只够 [Root.sst_pcap] 组。先补原料或核算缺口，再比较价格。','Without buying, [Root.sst_pfull] groups needed, inputs cover [Root.sst_pcap]. Address shortages first.')]
 for q in (0,1):
@@ -279,3 +279,32 @@ cpage(607,'更多参谋','More reports',('未设置损失、没有近期记录�
 cpage(608,'岗位与官员','Jobs and governors',[(p10gt('predeploy') if i else p10eq('predeploy',0),
     ('先看 §Y[event_target:sst_focus.GetName]§!。当地可核对 [Root.sst_predeploy] 冶金劳动力。' if i else '尚未发现同时有可用冶金空岗和失业人口的星球。')+'\\n\\n计划增配 [Root.sst_pwork]，本地空岗和失业人口重合上限合计 [Root.sst_pready]。仍需至少 [Root.sst_pneed]。人口资格和实际分配须复核。\\n建设中 [Root.sst_pbusy] 处。建筑学爱好者直属 [Root.sst_pchief] 处，建筑速度修正 +20 点。总督空缺 [Root.sst_padmin]。\\n仅检查现有岗位，不自动转岗。',
     ('Check §Y[event_target:sst_focus.GetName]§! with up to [Root.sst_predeploy] local matches.' if i else 'No local forge opening with unemployed workers found.')+'\\nNeed [Root.sst_pwork], local overlap up to [Root.sst_pready]. At least [Root.sst_pneed] more needed. Verify eligibility.\\nBuilding [Root.sst_pbusy], architectural interest [Root.sst_pchief] (+20 points), vacancies [Root.sst_padmin]. No assignments.') for i in (0,1)],p10work,[officers,p10mix,p10home,close])
+
+
+# L4 stress result: the same total cost can fail before the final payment.
+# Charge the full campaign in half the time. Keep prior proposed orders fixed.
+def frontloaded10():
+    w=plan_cash()+[mathv('bursthalf','sst_plan_months',('/',2)),
+        mathv('burstdays','sst_ward',('*',2),('-','sst_effective')),low('burstdays')]
+    for r in ('food','minerals','alloys','rare_crystals'):
+        v='early_'+r
+        w+=[mathv(v,'value:sst_flow_'+r,('+','sst_order_'+r),('*','sst_bursthalf'),('+','value:sst_stock_'+r))]
+        if r in charge:w.extend([mathv('earlybill','sst_war'+charge[r],('*','sst_quarters')),sub(v,'sst_earlybill')])
+    w+=[mathv('earlyout','sst_padded',('*','sst_bursthalf')),inc('early_alloys','sst_earlyout'),
+        mathv('earlygap','sst_early_alloys',('*',-1)),low('earlygap'),
+        mathv('earlyextra','sst_earlygap',('/','sst_py'),('/','sst_bursthalf')),ceil('earlyextra'),
+        mathv('earlygoal','sst_pgroups',('+','sst_earlyextra')),
+        mathv('earlydraw','sst_earlygoal',('*','sst_pb'),('*','sst_bursthalf')),
+        Cond('is_catalytic_empire = yes',sub('early_food','sst_earlydraw'),sub('early_minerals','sst_earlydraw')),
+        mathv('earlyraw','sst_early_minerals'),Cond('is_catalytic_empire = yes',mathv('earlyraw','sst_early_food')),
+        mathv('earlystatus',0),Cond(p10gt('warn')+' '+p10eq('warx',0),mathv('earlystatus',1)),
+        Cond(p10eq('earlystatus',1)+' '+p10gt('earlygap'),mathv('earlystatus',2)),
+        Cond(p10gt('earlystatus')+' '+p10or(*[check(k,'<',0) for k in ['early_food','early_minerals','early_rare_crystals']]),mathv('earlystatus',3))]
+    return w+[rd(k,2) for k in ('earlygap','early_food','early_minerals','early_rare_crystals','burstdays')]
+earlytext=[(p10eq('earlystatus',0),'未设置可完整计价的战损。先选战损样本，再看提前补舰的压力。','Choose a fully priced loss scenario to compare concentrated losses.')]
+for j,z,e in [(1,'原方案能付清前半程的合金。','Original plan covers early alloy bills.'),
+              (2,'原方案在前半程少 [Root.sst_earlygap] 合金。','Original plan short [Root.sst_earlygap] alloys by midpoint.'),
+              (3,'先保原料。按所需冶金量推演还有物资断供。原方案合金缺口 [Root.sst_earlygap]。','Secure inputs. Deficits remain even with the indicated forges. Original alloy gap [Root.sst_earlygap].')]:
+    earlytext.append((p10eq('earlystatus',j),z+'\\n\\n总战损不变，前 [Root.sst_bursthalf] 月每季双倍，其后零损失。沿用月单，冶金立即投产。\\n\\n新增冶金从 [Root.sst_pgroups] 组提高到 [Root.sst_earlygoal] 组时，中点余矿 [Root.sst_early_minerals]、食物 [Root.sst_early_food]、水晶 [Root.sst_early_rare_crystals]。负数表示办不到。\\n前半程每季欠 [Root.sst_burstdays] 船坞日。只测前半程，过半后重算。',
+        e+'\\nSame losses, double per quarter for [Root.sst_bursthalf] months, none later. Orders fixed, production immediate.\\n\\nNew forge groups [Root.sst_pgroups] → [Root.sst_earlygoal]. At midpoint minerals [Root.sst_early_minerals], food [Root.sst_early_food], crystals [Root.sst_early_rare_crystals]. Negatives are shortages. Yard-days short [Root.sst_burstdays]/quarter. Refresh at midpoint.'))
+cpage(611,'如果战损集中在前半程？','What if losses come early?',earlytext,frontloaded10(),[modes,p10mix,p10yard,p10home,close])
