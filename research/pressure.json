@@ -1,0 +1,32 @@
+{
+  "seed": 28199014,
+  "n": 262144,
+  "paired_per_test": 2048,
+  "device": "NVIDIA L4",
+  "ships": {
+    "gross": 146689,
+    "ready": 32669,
+    "command": 88273,
+    "indivisible": 3267,
+    "queue": 7602,
+    "transit": 14878
+  },
+  "orders": {
+    "positive": 243405,
+    "stress_short": 157041,
+    "reduced_but_positive": 154727,
+    "no_order_affordable": 10580
+  },
+  "size": {
+    "clipped": 29879,
+    "below": 11025,
+    "effective": 221240
+  },
+  "draw": {
+    "optimistic_10pp": 79811,
+    "pessimistic_10pp": 74995,
+    "zero_later": 12474
+  },
+  "errors": 0,
+  "sha256": "8699ee649fa4ffec263ddc5cc2d98fc18e3f0e6bcba6958c27a0ad24fb04c80c"
+}

@@ -1,0 +1,17 @@
+{
+  "seed": 28199015,
+  "n": 131072,
+  "paired": 1024,
+  "errors": 0,
+  "device": "NVIDIA L4",
+  "shortcut": 51106,
+  "lost_after_timing": 8246,
+  "with_timing": 42860,
+  "lost_after_price": 425,
+  "safe": 42435,
+  "changed": 4339,
+  "both": 2979,
+  "new_staff": 3134,
+  "purchases": 7040,
+  "sha256": "9ae6238e402e243a3393bc87389d6212d1d00b636280c80211b51134395ed73e"
+}
