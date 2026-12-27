@@ -86,7 +86,11 @@ class ProgressTests(unittest.TestCase):
                              'num_buildings':40,'buildings_in_construction':2,'num_districts':19}))[0]
         self.assertEqual((r['shipyard_modules'],r['mega_shipyard_base_slots'],r['base_shipyard_slots']),(4,65,69))
         self.assertEqual(r['values']['num_buildings'],40)
-        self.assertEqual(r['values']['buildings_in_construction'],2)
+        self.assertIsNone(r['values']['buildings_in_construction'])
+        legacy=[row.replace('BEGIN|2200.1.1|2','BEGIN|2200.1.1|1').replace('|NA','|2')
+                for row in frame()]
+        self.assertEqual(parse(legacy)[0]['values']['buildings_in_construction'],2)
+        self.assertNotIn('type = any in_construction = yes',' '.join(pg.progress_files().values()))
         self.assertEqual(r['values']['num_districts'],19)
 
     def test_action_timing_and_tag_isolation(self):

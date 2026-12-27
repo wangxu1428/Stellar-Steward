@@ -77,8 +77,12 @@ def _program(run_id,mode,automatic):
     start=[log('BEGIN','power','fleets','ships','scale'),
            'set_country_flag = sstcr_contender',
            branch('NOT = { has_country_flag = with_great_power_achievement }',log('CLEAN_CREDIT')),
-           'every_owned_fleet = { limit = { '+_MOBILE+' fleet_power > 0 } '+
-           log('PLAYER_FLEET','power','ships')+' }',
+           'set_variable = { which = sstcr_index value = 0 }',
+           'every_owned_fleet = { limit = { '+_MOBILE+' fleet_power > 0 is_owned_by = prev '
+           'has_ship_owner_type = country is_alliance_fleet = no } '
+           'owner = { change_variable = { which = sstcr_index value = 1 } } '+
+           log('PLAYER_FLEET','power','ships')[:-1]+'|[This.Owner.sstcr_index]" }',
+           'clear_variable = sstcr_index',
            'set_global_flag = sstcr_armed',
            'set_global_flag = ai_invasion_happened','set_global_flag = ai_ghost_signal',
            'set_global_flag = galactic_crisis_happened',
@@ -95,11 +99,13 @@ def _program(run_id,mode,automatic):
     def fleet_reading(category):
         # Read the fleet's own numbers here. Scoping back to owner would repeat
         # the *entire* crisis strength once for every fleet, including stations.
-        return log('UNIT|'+category,'power','ships','big','small','core','final')
-    fleet_report='every_owned_fleet = { '+branch(_MOBILE,fleet_reading('MOBILE'),
+        return ('owner = { change_variable = { which = sstcr_index value = 1 } } '+
+                log('UNIT|'+category,'power','ships','big','small','core','final')[:-1]+
+                '|[This.Owner.sstcr_index]"')
+    fleet_report='set_variable = { which = sstcr_index value = 0 } every_owned_fleet = { '+branch(_MOBILE,fleet_reading('MOBILE'),
         branch('is_ship_class = shipclass_starbase',fleet_reading('STARBASE'),
         branch('is_ship_class = shipclass_military_station',fleet_reading('FIXED'),
-               fleet_reading('OTHER'))))+' }'
+               fleet_reading('OTHER'))))+' } clear_variable = sstcr_index'
     all_hubs='is_variable_set = machine_worlds_destroyed check_variable = { which = machine_worlds_destroyed value = 4 }'
     finish=' '.join([log('DEFEATED'),branch('num_owned_planets > 0',log('SURVIVED')),
         branch('has_country_flag = with_great_power_achievement',log('FINAL_CREDIT'))])
@@ -227,6 +233,12 @@ def parse_crisis(text:str,run_id:str)->dict:
         if mode and mode!=data[2]:raise ValueError('Mixed smoke and challenge samples')
         mode=data[2]
         day,code,args=_num(data[3],True),data[4],data[5:]
+        # Mark duplicate readings with a local, one-frame index. The engine
+        # suppresses identical consecutive log strings on some builds.
+        if code in ('UNIT','PLAYER_FLEET') and len(args)==arity[code]+1:
+            order=_num(args.pop(),True)
+            rows=fleet_list if code=='PLAYER_FLEET' else (sample or {}).get('units',[])
+            if order!=len(rows)+1:raise ValueError('Missing or repeated fleet ordinal')
         if day<last or len(args)!=arity.get(code,-1):raise ValueError(f'Invalid crisis event at line {n}')
         last=day
         if begin is None and code not in ('CHECK','PASS','FAIL','NEAR','REMOTE','CHECK_END','BLOCKED','BEGIN'):

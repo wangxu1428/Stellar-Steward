@@ -147,7 +147,9 @@ def _measurements():
         name='mega_shipyard_'+stage
         out[name] = _complex('count_owned_megastructure','limit = { is_megastructure_type = '+name+' }')
     out['num_buildings'] = _complex('num_buildings','type = any in_construction = no')
-    out['buildings_in_construction'] = _complex('num_buildings','type = any in_construction = yes')
+    # 4.6.2 rejects type=any plus in_construction=yes even in country scope.
+    # Keep old field offsets. Version 2 records an explicit unavailable value.
+    out['buildings_in_construction'] = ''
     out['colonies_building'] = _complex('count_owned_colony','limit = { has_building_construction = yes }')
     out['num_districts'] = _complex('num_districts','type = any')
     out['num_zones'] = _complex('num_zones','type = any')
@@ -251,9 +253,10 @@ def progress_effect(tag: str='checkpoint') -> str:
         return 'log = "'+prefix+payload+'"'
     def value(key):
         return '[This.'+_loc(key)+']'
-    lines=[log('BEGIN|[GetDate]|1')]
+    lines=[log('BEGIN|[GetDate]|2')]
     for start,keys in _CHUNKS.items():
-        lines.append(log('VALUE|'+str(start)+'|'+'|'.join(map(value,keys))))
+        lines.append(log('VALUE|'+str(start)+'|'+'|'.join(
+            'NA' if k=='buildings_in_construction' else value(k) for k in keys)))
     for group,start in _MASKS:
         lines.append(log(f'MASK|{group}|{start}|'+value((group,start))))
     lines.append(log('END|[GetDate]'))
@@ -337,15 +340,20 @@ def parse_progress_series(text: str, tag: str='checkpoint') -> list[dict]:
                 raise ProgressError('Invalid action subject')
             pending.append(dict(date=stamp,kind=fields[1],subject=fields[2]))
         elif kind=='BEGIN':
-            if len(fields)!=2 or fields[1]!='1' or series and series[-1]['date']>=stamp:
+            if len(fields)!=2 or fields[1] not in ('1','2') or series and series[-1]['date']>=stamp:
                 raise ProgressError('Invalid or repeated progress frame')
+            version=fields[1]
             date,counts,masks=stamp,{},{}
         elif kind=='VALUE':
             start=_counter(fields[0]) if fields else -1
             keys=_CHUNKS.get(start)
             if not keys or len(fields)!=len(keys)+1 or keys[0] in counts:
                 raise ProgressError('Bad progress counters')
-            counts.update(zip(keys,map(_counter,fields[1:])))
+            for key,v in zip(keys,fields[1:]):
+                if version=='2' and key=='buildings_in_construction':
+                    if v!='NA':raise ProgressError('Unavailable native total')
+                    counts[key]=None
+                else:counts[key]=_counter(v)
         elif kind=='MASK':
             if len(fields)!=3:raise ProgressError('Invalid progress mask')
             code=(fields[0],_counter(fields[1]))

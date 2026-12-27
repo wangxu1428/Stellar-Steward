@@ -85,6 +85,20 @@ class CrisisTests(unittest.TestCase):
         self.assertTrue(r['initial_wave_verified'])
         self.assertFalse(r['challenge_ready'] or r['day1_verified'])
 
+    def test_identical_fleets_have_distinct_ordinals(self):
+        rows=stream(units=True).splitlines()
+        n=0
+        for i,row in enumerate(rows):
+            if '|UNIT|' in row:
+                n+=1
+                rows[i]=row+'|'+str(n)
+        self.assertEqual(n,9)
+        result=cr.parse_crisis('\n'.join(rows),'test')
+        self.assertTrue(result['samples'][1]['units_complete'])
+        self.assertEqual(result['samples'][1]['mobile_power'],700000)
+        broken=[x for x in rows if not x.endswith('200000|15|5|10|0|0|2')]
+        with self.assertRaises(ValueError):cr.parse_crisis('\n'.join(broken),'test')
+
     def test_stock_contact_end_are_separate(self):
         r=cr.parse_crisis(stream(won=True,stock=1000),'test')
         self.assertTrue(r['challenge_won'])
