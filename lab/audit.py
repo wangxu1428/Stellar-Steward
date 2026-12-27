@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import advisor, attrition, crisis, doctrine, fleet, observer, parity, program, progress, reconcile
+from . import advisor, attrition, civil, crisis, doctrine, fleet, observer, parity, program, progress, reconcile
 from .runner import digest, local
 from .saveinfo import inspect_save
 
@@ -58,6 +58,12 @@ def _trace(text,plan,*,loss=None):
     _require(all(row['is_multiplayer'] is False and row['is_ironman'] is False for row in diffs),
              'Could not establish single player, non-Ironman')
     controller=plan['params']['controller']
+    if controller in program._SPRINT:
+        marker='SST_ARM|'+tag+'|'+controller+'|'
+        arms=[line.split('SST_ARM|',1)[1].strip() for line in text.splitlines() if 'SST_ARM|' in line]
+        _require(arms==[marker[len('SST_ARM|'):]+d for d in expected] and
+                 plan['policy']['sprint']['verified']=='static_round_trip','Mismatched sprint arm')
+    else:_require('SST_ARM|' not in text,'Unplanned sprint arm')
     _require(all(s['policy_active']==(controller in program._ACTIVE) for s in stages),
              'Unexpected policy marker')
     if controller in doctrine.BRANCHES:
@@ -178,6 +184,17 @@ def _evidence(profile):
                  'Unsettled forecast changed')
         predictions.pop()
     session['attrition']=events
+    if plan.get('civil')==1:
+        pulses=civil.parse_civil(text,plan['run_id'])
+        _require([item['date'] for item in pulses]==[frame['date'] for frame in frames[1:]],
+                 'Incomplete monthly civil series')
+        session['civil']=dict(months=len(pulses),
+            actual_deficit_months={key:sum(r['actual_deficit'][key] for r in pulses) for key in civil.RESOURCES},
+            deficit_situation_months={key:sum(r['deficit'][key] for r in pulses) for key in civil.RESOURCES},
+            months_with_risk=sum(bool(r['risks']) for r in pulses),
+            first_timer=next((r['date'] for r in pulses if any(p['unrest_timer'] for p in r['risks'])),None),
+            first_revolt=next((r['date'] for r in pulses if r['situations']),None),
+            revolt_months=sum(bool(r['situations']) for r in pulses))
     if 'exit_code' in session and session['closure']!='stopped_after_grace':
         _require(session['exit_code']==0,'Game exited abnormally')
     session['advisor']=[]
@@ -203,7 +220,7 @@ def audit(profile,*,fixtures=True):
     history=_timeline(frames,fleets,stages)
     milestones=[r for r in history if program.day(r['date'])%3600==0 or r in (history[0],history[-1])]
     err=local(profile/'logs/error.log').read_text('utf8',errors='replace')
-    suspect=sum(bool(re.search(r'(?i)sst(?:ew|lab|obs|adv|cr|progress|attrition|parity|doctrine|[_.])|stellar_steward',line)) for line in err.splitlines())
+    suspect=sum(bool(re.search(r'(?i)sst(?:ew|lab|obs|adv|cr|cv|progress|attrition|parity|doctrine|[_.])|stellar_steward',line)) for line in err.splitlines())
     if plan['params']['controller']=='advisor':
         _require(session['advisor'] and not suspect,'Advisor failed engine validation')
     active=sorted({k for row in diffs for k in row['active']})
@@ -214,6 +231,7 @@ def audit(profile,*,fixtures=True):
                 late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
                 error_lines=len(err.splitlines()),script_alerts=suspect,
                 advisor=session['advisor'],closure=session.get('closure'),exit_code=session.get('exit_code'),
+                civil=session.get('civil'),
                 active_difficulty_modifiers=active,unknown_difficulty_rows=sum(bool(x['unknown']) for x in diffs),
                 loss_date=session.get('loss'),last_date=frames[-1]['date'],
                 attrition=dict(Counter(event['kind'] for event in session['attrition'])),

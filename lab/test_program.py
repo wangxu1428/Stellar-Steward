@@ -26,7 +26,11 @@ def log(tag):
         rows=['BEGIN|'+program.date(t),f'CAL|12.5|{t}','META|50|1']
         rows+=[f'R|{x}|{5+t//30}|1|2|1' for x in observer.RESOURCES]
         rows+=[f'P|{x}|NA|NA' for x in observer.MARKET_RESOURCES]
-        return '\n'.join(head+r for r in rows+['END'])
+        text='\n'.join(head+r for r in rows+['END'])
+        if t:
+            civil='SST_CIVIL|'+tag+'|'
+            text+='\n'+civil+'BEGIN|'+program.date(t)+'|1|16|16|16|1|1\n'+civil+'END|'+program.date(t)
+        return text
     def instant(d):
         return '\n'.join([sample(d,tag=tag),record(tag,date=d),*frame(d,tag,values={'days_passed':program.day(d)})])
     a,b,c=map(program.date,(0,1,60))
@@ -78,6 +82,12 @@ class LabProgram(unittest.TestCase):
         self.assertIn('is_ironman = no',program._events('k','joint','native'))
         self.assertNotIn('set_country_flag = sstlab_policy',program._events('k','joint','reference'))
         self.assertIn('set_country_flag = sstlab_policy',program._events('k','joint','steward'))
+        for controller in ('sprint','sprint_reference'):
+            program.check_job('steady',self.params|dict(controller=controller))
+            body=program._events('k','steady',controller)
+            self.assertEqual('set_country_flag = sstlab_sprint' in body,controller=='sprint')
+            self.assertEqual('set_country_flag = sstlab_policy' in body,controller=='sprint')
+            self.assertEqual(body.count('SST_ARM|k|'+controller+'|'),3)
         self.assertEqual(runner.digest(self.source),self.key)
         with self.assertRaises(FileExistsError):program.prepare(self.node/'p',self.source,'fixture','steady',self.params)
         cmd,dates=program._schedule(0,21600,'contingency','native')
@@ -242,6 +252,8 @@ class LabProgram(unittest.TestCase):
                 return runner.execute(self.node,'steady',self.params,tag=tag)
         result=execute('alpha')
         self.assertEqual(result['economy']['compared'],28)
+        self.assertEqual(result['civil']['months'],2)
+        self.assertEqual(result['civil']['actual_deficit_months']['consumer_goods'],0)
         self.assertEqual(result['economy']['failed'],0)
         self.assertFalse(result['certified'])
         self.assertEqual(result['late_buffered'],2)

@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import shutil
 
-from . import advisor, attrition, crisis, doctrine, fleet, observer, parity, progress
+from . import advisor, attrition, civil, crisis, doctrine, fleet, observer, parity, progress
 from .queueing import TEMPLATES
 from .saveinfo import inspect_save
 
@@ -25,8 +25,9 @@ CHALLENGE={'difficulty':'grand_admiral','crises':25.0,'crisis_type':'contingency
            'resource_abundance':2.0,'difficulty_adjusted_ai_modifiers':False}
 CRISIS_DAY=50*360
 _ID=re.compile('[a-z][a-z0-9_]{0,39}')
-_ACTIVE=('steward',*doctrine.BRANCHES)
-_CONTROLLERS=('passive','native','advisor','reference',*_ACTIVE)
+_ACTIVE=('steward','sprint',*doctrine.BRANCHES)
+_SPRINT=('sprint','sprint_reference')
+_CONTROLLERS=('passive','native','advisor','reference','sprint_reference',*_ACTIVE)
 # A worker never accepts command text, file paths, mod names or a remote URL.
 _REQUIRED={'baseline','months','controller','replicate','random'}
 
@@ -125,6 +126,7 @@ def _events(tag,template,controller):
             limit = {{ is_multiplayer = no is_ai = no is_ironman = no is_country_type = default }}
             set_country_flag = sstlab_observed
             {'set_country_flag = sstlab_policy' if controller in _ACTIVE else ''}
+            {'set_country_flag = sstlab_sprint' if controller=='sprint' else ''}
             {'set_country_flag = sstlab_doctrine' if controller in doctrine.BRANCHES else ''}
             {log('READY')}
         }}
@@ -132,6 +134,10 @@ def _events(tag,template,controller):
 }}"""]
     trial=doctrine.doctrine_effect(tag,controller) if controller in doctrine.BRANCHES else ''
     measure='\n'.join([fleet.measurement_effect(tag),parity.parity_effect(tag),trial,progress.progress_effect(tag)])
+    if controller in _SPRINT:
+        flag='has_country_flag = sstlab_sprint'
+        if controller=='sprint_reference':flag='NOT = { '+flag+' }'
+        measure+='\nif = { limit = { '+flag+' } log = "SST_ARM|'+tag+'|'+controller+'|[GetDate]" }'
     if controller=='advisor':measure+='\n'+advisor.advisor_effect()
     op='country_event = { id = sstobs.1 }\n'+measure+'\n'+log('OPEN')
     if template=='smoke':op+='\ncountry_event = { id = sstcr.1 }'
@@ -167,6 +173,17 @@ def fingerprint(root:Path)->str:
             h.update(f.relative_to(root).as_posix().encode()+b'\0')
             h.update(hashlib.sha256(f.read_bytes()).digest())
     return h.hexdigest()
+
+def _sprint_sources(game):
+    # A private worker can have a read-only common directory junction. Pass
+    # the verified data tree to the strict tool. Output stays under profile/mod.
+    root=Path(game).resolve(strict=True)
+    common=(root/'common').resolve(strict=True)
+    if common.name!='common' or (root/'launcher-settings.json').read_bytes()!=(
+        common.parent/'launcher-settings.json').read_bytes():
+        raise ValueError('Mismatched game data root')
+    return common.parent
+
 
 def prepare(profile:Path,source:Path,tag:str,template:str,params:dict,*,steward=None,game=None):
     """Prepare one new profile, without ever writing through the source save."""
@@ -210,7 +227,8 @@ show_startup_game_info="Corona Borealis v4.6"
     file=folder/'events/sstobs_events.txt'
     file.write_text(file.read_text('utf8').replace('is_ai = no','has_country_flag = sstlab_observed'),
                     encoding='utf8',newline='\n')
-    files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|attrition.attrition_files(tag))
+    files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
+           attrition.attrition_files(tag)|civil.civil_files(tag))
     for fn,body in files.items():
         _write(folder/fn,body)
     _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller']))
@@ -218,11 +236,14 @@ show_startup_game_info="Corona Borealis v4.6"
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
     mods_on=['mod/'+observer.MOD_KEY+'.mod']
     policy={}
-    if params['controller'] in ('reference',*_ACTIVE):
+    if params['controller'] in ('reference','sprint_reference',*_ACTIVE):
         from work.ai_native14 import build_policy
         from work.ai_tech14 import build_tech_policy
         if not game:raise ValueError('Need a dedicated local installation')
         policy={'budget':build_policy(game,folder),'tech':build_tech_policy(game,folder)}
+        if params['controller'] in _SPRINT:
+            from work.ai_sprint14 import build_sprint_policy
+            policy['sprint']=build_sprint_policy(_sprint_sources(game),folder)
     if params['controller']=='advisor':
         _copy_steward(steward,mods)
         pages,spec=advisor.build_advisor(mods/'stellar_steward',tag)
@@ -239,7 +260,7 @@ show_startup_game_info="Corona Borealis v4.6"
     _write(profile/'commands_at_date.txt',commands)
     config={'template':template,'params':params,'run_id':tag,'start':start,'stop':stop,
             'profile_hash':fingerprint(mods),'checkpoint_dates':list(map(date,checkpoints)),
-            'baseline_info':info,'program_version':1,'policy':policy}
+            'baseline_info':info,'program_version':1,'policy':policy,'civil':1}
     if params['controller']=='advisor':config['advisor']=spec
     _write(profile/'plan.json',json.dumps(config,indent=2))
     return config
