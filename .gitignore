@@ -1,0 +1,11 @@
+# Keep local saves, private reports, build products and transport code out of Git.
+/*
+!/.gitattributes
+!/.gitignore
+!/README.md
+!/docs/
+!/research/
+!/work/
+/work/*
+*.pyc
+__pycache__/

@@ -1,0 +1,2 @@
+# Preserve source snapshots byte for byte across checkouts.
+* -text

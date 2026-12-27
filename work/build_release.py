@@ -1,0 +1,39 @@
+"""Build a portable mod from a local, reviewed game version. Does not install, publish or touch a save."""
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+import sys,os,hashlib,json
+from versioncheck import check
+if not __debug__:raise SystemExit('Use Python without -O')
+snapshot=check()
+from rules_check import *
+from acceptance import *
+from modbuild import stage,root,version,modfile,home
+def digest(data):return hashlib.sha256(data).hexdigest()
+def package(out):
+    out.mkdir(parents=True,exist_ok=True)
+    target=out/f'群星-智能星球托管-v{version}.zip'
+    asset={f.relative_to(root.parent).as_posix():f.read_bytes() for f in sorted(root.rglob('*')) if f.is_file()}
+    asset[modfile.name]=modfile.read_bytes()
+    asset[root.name+'/玩家指南.md']=(home/'玩家指南.md').read_bytes()
+    assert len(asset)==32
+    for name,data in asset.items():
+        assert name.startswith('stellar_steward') and '..' not in name
+        assert not re.search(rb'(?i)(?:[a-z]:[/\\]|Users[/\\]|steamapps[/\\])',data),name
+    if target.exists():
+        with ZipFile(target) as z:
+            if set(z.namelist())!=set(asset) or any(z.read(k)!=v for k,v in asset.items()):
+                raise FileExistsError('Choose a clean output directory or bump the release version')
+    else:
+        with ZipFile(target,'x',compression=ZIP_DEFLATED,compresslevel=9) as z:
+            for name,data in asset.items():z.writestr(name,data)
+    with ZipFile(target) as z:
+        assert z.testzip() is None and len(z.namelist())==len(asset)
+        assert all(z.read(k)==v for k,v in asset.items())
+    info={'game':snapshot['game'],'monitored_inputs':len(snapshot['files']),'snapshot_constants':len(snapshot['values']),'release':version,
+        'package':target.name,'sha256':digest(target.read_bytes()),'entries':len(asset),'rank_cases':len(options12),
+        'scenarios':len(matrix),'menu_simulations':N,'script_events':len(ev),'automation_rules':len(auto),'emergencies':len(exc),
+        'blueprints':len(plans),'fleet_budgets':56,'reserve_cases':6,'single_tech_omissions':sum(len(p.req) for p in plans.values()),
+        'runtime':'unverified'}
+    print(json.dumps(info,ensure_ascii=False))
+    return target,info
+if __name__=='__main__':package(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else home/'dist')
