@@ -26,7 +26,8 @@ import time
 from typing import Callable, Iterable, Mapping
 
 
-TEMPLATES = frozenset({"steady", "market", "labor", "construction", "reinforcement", "joint"})
+TEMPLATES = frozenset({"steady", "market", "labor", "construction", "reinforcement", "joint",
+                       "contingency", "smoke"})
 _ID = re.compile(r"[a-f0-9]{64}")
 _NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _INPUT, _RESULT, _RECORD = 64 * 1024, 512 * 1024, 640 * 1024

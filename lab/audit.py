@@ -1,0 +1,227 @@
+"""Fail-closed evidence checks, independent of displayed military power."""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+import re
+
+from . import attrition, crisis, doctrine, fleet, observer, parity, program, progress, reconcile
+from .runner import digest, local
+from .saveinfo import inspect_save
+
+
+def _require(ok,msg):
+    if not ok:raise ValueError(msg)
+
+
+def _load(path):
+    return json.loads(local(path).read_text('utf8'))
+
+
+def _trace(text,plan,*,loss=None):
+    tag=plan['run_id']
+    expected=plan['checkpoint_dates']
+    first=expected[0]
+    ctrl=program.date(plan['start']+1)
+    phases=[('READY',first),('OPEN',first),('CONTROL',ctrl)]
+    phases.extend(('MEASURE',date) for date in expected[1:-1])
+    phases.append(('END',expected[-1]))
+    actual=[]
+    for line in text.splitlines():
+        if 'SSTLAB|' not in line:continue
+        record=line.split('SSTLAB|',1)[1].strip().split('|')
+        _require(line.count('SSTLAB|')==1 and len(record)==4 and record[:2]==['1',tag],'Mixed run markers')
+        actual.append(tuple(record[2:]))
+    if loss:
+        _require(len(actual)>=2 and actual==phases[:len(actual)] and actual[-1][1]<=loss,
+                 'Missing pre-loss markers')
+        _require(all(d>=loss for _,d in phases[len(actual):]),'Missing pre-loss checkpoints')
+        expected=[d for kind,d in actual if kind in ('OPEN','MEASURE','END')]
+    else:_require(phases==actual,'Missing, repeated or out-of-phase marker')
+    frames=observer.parse_log(text,tag)
+    frames=reconcile.validate_snapshots(frames,tag)
+    start,stop=plan['start'],plan['stop']
+    calendar=[start]+list(range(start-start%30+30,stop+1,30))
+    if loss:
+        calendar=[d for d in calendar if d<program.day(loss) or d==program.day(loss)==frames[-1]['days_passed']]
+    _require(len(frames)==len(calendar),'Wrong number of economic snapshots')
+    for i,(frame,when) in enumerate(zip(frames,calendar)):
+        _require(frame['date']==program.date(when) and frame['days_passed']==when,'Settlement clock disagreement')
+        _require(frame['source']==('manual' if i==0 else 'pulse'),'Unexpected sampling phase')
+    fleets=fleet.parse_series(text,tag)
+    diffs=parity.parse_parity_series(text,tag)
+    stages=progress.parse_progress_series(text,tag)
+    for name,series,dates in [('fleet',fleets,expected),('progress',stages,expected),
+                              ('parity',diffs,[first,ctrl,*expected[1:]])]:
+        _require([r['date'] for r in series]==dates,'Inconsistent '+name+' coverage')
+    _require(all(row['is_multiplayer'] is False and row['is_ironman'] is False for row in diffs),
+             'Could not establish single player, non-Ironman')
+    controller=plan['params']['controller']
+    _require(all(s['policy_active']==(controller in program._ACTIVE) for s in stages),
+             'Unexpected policy marker')
+    if controller in doctrine.BRANCHES:
+        trials=doctrine.parse_doctrine_series(text,tag)
+        _require([x['date'] for x in trials]==expected and all(x['branch']==controller for x in trials),
+                 'Doctrine coverage mismatch')
+        for row,x in zip(stages,trials):row['doctrine']=x
+    else:_require('SST_DOCTRINE|' not in text,'Unexpected doctrine experiment')
+    return frames,fleets,diffs,stages
+
+
+def diagnostics(report):
+    """Describe observed signatures. Never impute a market order from a net residual."""
+    counts=Counter()
+    by_resource={}
+    for row in report['rows']:
+        leg=row['legs'][0]
+        if not row['ok']:
+            closed=leg['actual']-leg['closing_net_residual']
+            if not all(test['ok'] for test in leg['ledger'].values()):
+                cause='flow_identity'
+            elif reconcile._errors(leg['actual'],closed,report['abs_tol'],report['rel_tol'])['ok']:
+                cause='matches_later_rate'
+            else:
+                cause='unexplained_stock_delta'
+            counts[cause]+=1
+        name=row['resource']
+        summary=by_resource.setdefault(name,dict(n=0,errors=0,absolute=0.0,worst=0.0,month=None))
+        summary['n']+=1
+        summary['absolute']+=row['abs_error']
+        summary['errors']+=int(not row['ok'])
+        if row['abs_error']>summary['worst']:
+            summary['worst']=row['abs_error']
+            summary['month']=row['start']
+    for v in by_resource.values():
+        v['mae']=round(v.pop('absolute')/v['n'],6)
+        v['worst']=round(v['worst'],6)
+    return {k:report[k] for k in ('model','months','compared','failed','ledger_mismatches','abs_tol','rel_tol')} | {
+            'signals':dict(counts),'by_resource':by_resource}
+
+
+def _timeline(frames,fleets,stages):
+    output=[]
+    index={f['date']:f for f in frames}
+    for fleet_row,stage in zip(fleets,stages):
+        frame=index[fleet_row['date']]
+        rec={k:fleet_row[k] for k in ('date','count','total','naval_used','naval_cap','physics','society','engineering')}
+        rec.update(frame['meta'])
+        rec['shipyard_base_slots']=stage['base_shipyard_slots']
+        rec['researching']=stage['researching']
+        rec['tech_count']=stage['values']['num_researched_techs']
+        rec['events']=stage['event_counts']
+        rec['resources']={k:[v['stock'],v['net']] for k,v in frame['resources'].items()
+                          if k in ('alloys','energy','trade','minerals','food','consumer_goods','unity')}
+        output.append(rec)
+    return output
+
+
+def _pressure(text,plan):
+    t=plan['template']
+    if t not in ('smoke','contingency'):
+        _require('SSTCR|' not in text,'Unplanned crisis telemetry')
+        return None
+    data=crisis.parse_crisis(text,plan['run_id'])
+    _require(data['mode']==('smoke' if t=='smoke' else 'challenge'),'Wrong crisis template')
+    _require(not data['blocked'] and data['begin'] and data['day1_verified']
+             and data['initial_wave_verified'],'Crisis spawn or second-day check failed')
+    if t=='contingency':_require(data['challenge_ready'],'Invalid challenge setup')
+    day=next(s for s in data['samples'] if s['phase']=='DAY1')
+    latest=data['samples'][-1]
+    return {k:data[k] for k in ('mode','spawn_day','first_contact_day','initial_wave_verified',
+             'day1_verified','four_hubs_cleared_day','final_core_day','defeated_day','player_final_credit',
+             'others_engaged','player_threshold_worlds','player_destroyed_day','solo_verified',
+             'crisis_ended','challenge_won','mobile_power')} | {
+             'opening_enemy':day['enemy'],'opening_mobile':[u['power'] for u in day['units'] if u['kind']=='MOBILE'],
+             'opening_complete':day.get('units_complete',False),'last_enemy':latest.get('enemy'),
+             'last_observation':latest['day'],'country_battles':len(data['battles']),
+             'country_wins':sum(b['won'] for b in data['battles'])}
+
+
+def _evidence(profile):
+    plan=_load(profile/'plan.json')
+    receipt=_load(profile/'launch.json')
+    session=_load(profile/'session.json')
+    _require(plan['run_id']==receipt['run_id']==profile.name,'Wrong run directory')
+    _require(plan['program_version']==1 and receipt['rule']=='net' and receipt['rule_hash']==digest(reconcile.__file__),
+             'Unexpected forecast rule')
+    _require(receipt['plan_hash']==digest(profile/'plan.json') and
+             receipt['commands_hash']==digest(profile/'commands_at_date.txt'),'Launch inputs changed')
+    _require(program.fingerprint(profile/'mod')==plan['profile_hash'],'Mod contents changed')
+    info=inspect_save(local(profile/'save games/lab/seed.sav'))
+    _require(info==plan['baseline_info'],'Unexpected baseline')
+    start,stop=program.check_input(info,plan['template'],plan['params'])
+    cmds,dates=program._schedule(start,stop,plan['template'],plan['params']['controller'])
+    _require((plan['start'],plan['stop'])==(start,stop) and plan['checkpoint_dates']==list(map(program.date,dates))
+             and program.arguments(plan)==receipt['flags'] and
+             (profile/'commands_at_date.txt').read_text('utf8').rstrip()==cmds,'Unexpected program')
+    _require(session['complete'] and (session.get('loss') or session['last']==program.date(stop)),'Incomplete session')
+    _require(local(profile/'logs/system.log').stat().st_size>0,'No isolated system log')
+    text=local(profile/'logs/game.log').read_text('utf8',errors='replace')
+    _require(re.findall(r'Game Version: [^\n]*?v([0-9.]+)',text)==[program.VERSION],'Game build not established')
+    events=attrition.parse_attrition(text,plan['run_id'])
+    _require(all(start<=program.day(v['date'])<=stop for v in events),'Out-of-window attrition')
+    loss=next((v['date'] for v in events if v['kind']=='END_LOSS'),None)
+    _require(loss==session.get('loss'),'Loss marker not confirmed')
+    frames,fleets,diffs,stages=_trace(text,plan,loss=loss)
+    frozen=[json.loads(r) for r in local(profile/'forecasts.jsonl').read_text('utf8').splitlines()]
+    _require(all(not row['prediction']['deltas'] for row in frozen),'Unexpected forecast overrides')
+    _require(session['observations']==len(frames) and session['late']==sum(r['next_in_buffer'] for r in frozen),
+             'Journal does not match log')
+    meta=dict(run_id=plan['run_id'],kind='game',build=info['version'],
+              seed=info['sha256'] if plan['params']['random']=='saved' else None,
+              deps=dict(exe=receipt['build_hash'],version=plan['program_version'],rule=receipt['rule_hash']),
+              time=receipt['opened'])
+    predictions=[row['prediction'] for row in frozen]
+    if loss and frames[-1]['days_passed']<stop:
+        _require(predictions[-1]==reconcile.freeze_prediction(frames[-1],run_id=plan['run_id']),
+                 'Unsettled forecast changed')
+        predictions.pop()
+    session['attrition']=events
+    pressure=None
+    if not loss or 'SSTCR|' in text:pressure=_pressure(text,plan)
+    if loss and pressure:
+        pressure['challenge_won']=False
+    return plan,session,frames,fleets,diffs,stages,meta,predictions,pressure
+
+
+def audit(profile,*,fixtures=True):
+    """Return a compact report. The private evidence package stays on the node."""
+    profile=local(profile,directory=True)
+    plan,session,frames,fleets,diffs,stages,meta,predictions,pressure=_evidence(profile)
+    report=reconcile.reconcile(frames,meta,predictions=predictions,fixture_dir=profile/'regressions' if fixtures else None)
+    history=_timeline(frames,fleets,stages)
+    milestones=[r for r in history if program.day(r['date'])%3600==0 or r in (history[0],history[-1])]
+    err=local(profile/'logs/error.log').read_text('utf8',errors='replace')
+    suspect=sum(bool(re.search(r'(?i)sst(?:ew|lab|obs|cr|progress|[_.])|stellar_steward',line)) for line in err.splitlines())
+    active=sorted({k for row in diffs for k in row['active']})
+    return dict(run_id=plan['run_id'],template=plan['template'],controller=plan['params']['controller'],
+                build=meta['build'],baseline=plan['params']['baseline'],random=plan['params']['random'],
+                profile_hash=plan['profile_hash'],log_hash=digest(profile/'logs/game.log'),kind='game',
+                seconds=session['elapsed'],seconds_to_open=session['markers'][1]['seconds'],
+                late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
+                error_lines=len(err.splitlines()),script_alerts=suspect,
+                active_difficulty_modifiers=active,unknown_difficulty_rows=sum(bool(x['unknown']) for x in diffs),
+                loss_date=session.get('loss'),last_date=frames[-1]['date'],
+                attrition=dict(Counter(event['kind'] for event in session['attrition'])),
+                doctrine_outcomes=dict(Counter(x['doctrine']['status'] for x in stages if 'doctrine' in x)),
+                policy_flag=stages[-1]['policy_active'],policy_effect_verified=False,
+                controller_verified=False,milestones=milestones,pressure=pressure,
+                # Neither anonymous logs nor one controller can certify a fair win.
+                certified=False)
+
+
+def compare(left,right,*,fixtures=None):
+    a,b=(_evidence(local(p,directory=True)) for p in (left,right))
+    for k in ('template','start','stop'):
+        _require(a[0][k]==b[0][k],'Different scenarios')
+    _require(a[0]['params']['replicate']==b[0]['params']['replicate'],'Different replicates')
+    report=reconcile.compare_ab(a[2],b[2],a[6],b[6],predictions_a=a[7],predictions_b=b[7],fixture_dir=fixtures)
+    hashes=dict(player_sha256=a[6]['seed'],automated_sha256=b[6]['seed'])
+    difficulty=[parity.compare_parity(x,y,**hashes)['status'] for x,y in zip(a[4],b[4])]
+    return dict(baseline=hashes['player_sha256'],from_controller=a[0]['params']['controller'],
+                to_controller=b[0]['params']['controller'],compared=report['compared'],failed=report['failed'],
+                first_two_difficulty=difficulty[:2],difficulty_summary=dict(Counter(difficulty)),
+                matched_input=True,random_stream_identity_proven=False,causal_effect_proven=False,
+                final_mobile_difference=b[3][-1]['total']-a[3][-1]['total'],
+                final_tech_difference=b[5][-1]['values']['num_researched_techs']-a[5][-1]['values']['num_researched_techs'])

@@ -1,0 +1,247 @@
+"""Compile a bounded data-only job to private Stellaris 4.6.2 user files.
+
+The six economic templates label pre-staged single-player scenarios. They never
+place market orders, move population or edit the baseline. 'smoke' and
+'contingency' are the only templates that intentionally start the crisis.
+"""
+from __future__ import annotations
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+
+from . import attrition, crisis, doctrine, fleet, observer, parity, progress
+from .queueing import TEMPLATES
+from .saveinfo import inspect_save
+
+VERSION='4.6.2'
+CHALLENGE={'difficulty':'grand_admiral','crises':25.0,'crisis_type':'contingency',
+           'scaling':'scaling_off','technology':1.0,'traditions':1.0,
+           'technology_difficulty_scale':'scaling_normal',
+           'naval_capacity_mult':1.0,'command_limit_galaxy_mult':1.0,
+           'logistics_fleet_upkeep_costs':1.0,'logistics_planet_deficit_costs':1.0,
+           'habitability':1.0,'growth_scale':0.25,'logistic_ceiling_v2':5.0,
+           'resource_abundance':2.0,'difficulty_adjusted_ai_modifiers':False}
+CRISIS_DAY=50*360
+_ID=re.compile('[a-z][a-z0-9_]{0,39}')
+_ACTIVE=('steward',*doctrine.BRANCHES)
+_CONTROLLERS=('passive','native','advisor','reference',*_ACTIVE)
+# A worker never accepts command text, file paths, mod names or a remote URL.
+_REQUIRED={'baseline','months','controller','replicate','random'}
+
+def day(date: str) -> int:
+    if not isinstance(date,str) or not re.fullmatch(r'[0-9]{4}\.[0-9]{2}\.[0-9]{2}',date):
+        raise ValueError('Expected YYYY.MM.DD')
+    y,m,d=map(int,date.split('.'))
+    if not (2200<=y<=9900 and 1<=m<=12 and 1<=d<=30):
+        raise ValueError('Invalid Stellaris date')
+    return 360*(y-2200)+30*(m-1)+d-1
+
+def date(offset:int) -> str:
+    if type(offset) is not int or not 0<=offset<360*(9999-2200):
+        raise ValueError('Invalid Stellaris day')
+    y,t=divmod(offset,360)
+    m,d=divmod(t,30)
+    return f'{2200+y}.{m+1:02}.{d+1:02}'
+
+def check_job(template,params):
+    if type(template) is not str or template not in TEMPLATES:
+        raise ValueError('Unsupported job')
+    if type(params) is not dict or set(params)!=_REQUIRED:
+        raise ValueError('Unexpected or missing parameters')
+    b=params['baseline']
+    if not isinstance(b,str) or not re.fullmatch('[0-9a-f]{64}',b):
+        raise ValueError('Select an installed baseline by SHA-256')
+    for key,lo,hi in [('months',2,2400),('replicate',0,99999)]:
+        if type(params[key]) is not int or not lo<=params[key]<=hi:
+            raise ValueError('Invalid '+key)
+    if params['controller'] not in _CONTROLLERS or params['random'] not in ('saved','fresh'):
+        raise ValueError('Unsupported controller or random stream')
+    if template=='smoke' and (params['controller']!='passive' or params['months']>12):
+        raise ValueError('Smoke is a short passive test')
+    if template=='contingency' and params['months']<=600:
+        raise ValueError('Allow post-trigger observation after month 600')
+
+def validators():
+    return {key:lambda data,k=key:check_job(k,data) for key in TEMPLATES}
+
+def check_input(info:dict,template:str,params:dict):
+    check_job(template,params)
+    if info['version']!=VERSION or info['sha256']!=params['baseline']:
+        raise ValueError('Installed baseline changed or unsupported version')
+    if info['ironman'] is not False or info['multiplayer'] is True or info['player_count']!=1:
+        raise ValueError('Only an independently prepared, single-player non-Ironman lab baseline is accepted')
+    if template in ('smoke','contingency'):
+        if day(info['date'])!=0:raise ValueError('Start a full challenge from day zero')
+        wrong=[k for k,v in CHALLENGE.items() if info['galaxy'].get(k)!=v]
+        if info.get('additional_crisis_strength')!=1:wrong+=['additional_crisis_strength']
+        if wrong:raise ValueError('Challenge setup missing or mismatched: '+', '.join(wrong))
+    start=day(info['date'])
+    stop=start-start%30+params['months']*30
+    return start,stop
+
+def _write(path:Path,text:str):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('x',encoding='utf8',newline='\n') as file:file.write(text.rstrip()+'\n')
+
+def _schedule(start,stop,template,controller):
+    """Don't run fast_forward *inside* a date callback: it can reenter it."""
+    opening = date(start)
+    rows=[f'{opening} = "event sstlab.2"']
+    if controller not in ('passive','advisor'):
+        rows.extend((f'{opening} = "human_ai"', f'{opening} = "ai_ignore_was_human"'))
+    # Milestones are measured at the same dates in each branch. Combine
+    # pre-combat and activation inside one event instead of depending on the
+    # execution order of several commands dated 2250.01.01.
+    checkpoints={start,stop}
+    checkpoints.update(range(start-start%360+360,stop,360))
+    if start+1<stop:rows.append(f'{date(start+1)} = "event sstlab.5"')
+    for when in sorted(checkpoints-{start}):
+        n=4 if when==stop else 3
+        rows.append(f'{date(when)} = "event sstlab.{n}"')
+    rows+= [f'{date(stop)} = "save sstlab_final"',f'{date(stop+1)} = "game_paused true"']
+    return '\n'.join(rows),sorted(checkpoints)
+
+def _events(tag,template,controller):
+    entry='SSTLAB|1|'+tag+'|'
+    def log(field):return 'log = "'+entry+field+'|[GetDate]"'
+    def event(n,body):
+        return f"""country_event = {{
+    id = sstlab.{n}
+    is_triggered_only = yes
+    hide_window = yes
+    trigger = {{ is_multiplayer = no is_ironman = no has_country_flag = sstlab_observed }}
+    immediate = {{
+        {body}
+    }}
+}}"""
+    output=['namespace = sstlab',f"""event = {{
+    id = sstlab.1
+    is_triggered_only = yes
+    hide_window = yes
+    immediate = {{
+        every_country = {{
+            limit = {{ is_multiplayer = no is_ai = no is_ironman = no is_country_type = default }}
+            set_country_flag = sstlab_observed
+            {'set_country_flag = sstlab_policy' if controller in _ACTIVE else ''}
+            {'set_country_flag = sstlab_doctrine' if controller in doctrine.BRANCHES else ''}
+            {log('READY')}
+        }}
+    }}
+}}"""]
+    trial=doctrine.doctrine_effect(tag,controller) if controller in doctrine.BRANCHES else ''
+    measure='\n'.join([fleet.measurement_effect(tag),parity.parity_effect(tag),trial,progress.progress_effect(tag)])
+    op='country_event = { id = sstobs.1 }\n'+measure+'\n'+log('OPEN')
+    if template=='smoke':op+='\ncountry_event = { id = sstcr.1 }'
+    output.append(event(2,op))
+    report=measure+'\n'+log('MEASURE')
+    if template=='contingency':
+        report+='\nif = { limit = { days_passed = 18000 } country_event = { id = sstcr.1 } }'
+    output.append(event(3,report))
+    output.append(event(4,measure+'\n'+log('END')))
+    output.append(event(5,parity.parity_effect(tag)+'\n'+log('CONTROL')))
+    return '\n\n'.join(output)
+
+def _copy_steward(source,mods):
+    """Copy only a trusted local player build into this disposable profile."""
+    if source is None:raise ValueError('A local Steward build is required')
+    root=Path(source).resolve(strict=True)
+    if root.name!='stellar_steward' or not (root/'descriptor.mod').is_file():
+        raise ValueError('Expected stellar_steward/descriptor.mod')
+    dest=mods/'stellar_steward'
+    for file in sorted(root.rglob('*')):
+        if file.is_symlink() or not file.resolve().is_relative_to(root):
+            raise ValueError('Linked mod content')
+        if not file.is_file() or file.suffix not in ('.txt','.yml','.mod','.gui','.gfx','.dds'):continue
+        out=dest/file.relative_to(root)
+        out.parent.mkdir(exist_ok=True,parents=True)
+        shutil.copyfile(file,out)
+    _write(mods/'stellar_steward.mod',(dest/'descriptor.mod').read_text('utf8')+'\npath="mod/stellar_steward"')
+
+def fingerprint(root:Path)->str:
+    h=hashlib.sha256()
+    for f in sorted(root.rglob('*')):
+        if f.is_file():
+            h.update(f.relative_to(root).as_posix().encode()+b'\0')
+            h.update(hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()
+
+def prepare(profile:Path,source:Path,tag:str,template:str,params:dict,*,steward=None,game=None):
+    """Prepare one new profile, without ever writing through the source save."""
+    if not isinstance(tag,str) or not _ID.fullmatch(tag):raise ValueError('Invalid run tag')
+    start,stop=check_input(inspect_save(source),template,params)
+    profile=Path(profile)
+    profile.mkdir(parents=True,exist_ok=False)
+    target=profile/'save games/lab/seed.sav'
+    target.parent.mkdir(parents=True)
+    shutil.copyfile(source,target)
+    info=inspect_save(target)
+    check_input(info,template,params)
+    _write(profile/'continue_game.json',json.dumps(dict(title='save games/lab/seed',desc='Lab',date=date(start))))
+    _write(profile/'settings.txt','''language="l_english"
+graphics={
+ size={ x=1280 y=720 }
+ fullScreen=no
+ borderless=no
+ renderer=1
+ shadowSize=1024
+ multi_sampling=0
+ vsync=no
+}
+sound_fx_volume=0.000000
+music_volume=0.000000
+master_volume=0.000000
+autosave=0
+autosave_to_cloud=no
+tutorial=0
+show_startup_game_info="Corona Borealis v4.6"
+''')
+    _write(profile/'pdx_settings.txt','''"Graphics"={
+ "display_mode"={ value="windowed" version=0 }
+ "windowed_resolution"={ value="1280x720" version=0 }
+}
+"System"={ "language"={ value="l_english" version=0 } }
+''')
+    mods=profile/'mod'
+    folder=observer.build_observer(mods,run_id=tag)
+    # Only the unique human at load may emit the series. No global AI sweeps.
+    file=folder/'events/sstobs_events.txt'
+    file.write_text(file.read_text('utf8').replace('is_ai = no','has_country_flag = sstlab_observed'),
+                    encoding='utf8',newline='\n')
+    files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|attrition.attrition_files(tag))
+    for fn,body in files.items():
+        _write(folder/fn,body)
+    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller']))
+    _write(folder/'common/on_actions/sstlab_load.txt',
+           'on_single_player_save_game_load = { events = { sstlab.1 } }')
+    mods_on=['mod/'+observer.MOD_KEY+'.mod']
+    policy={}
+    if params['controller'] in ('reference',*_ACTIVE):
+        from work.ai_native14 import build_policy
+        from work.ai_tech14 import build_tech_policy
+        if not game:raise ValueError('Need a dedicated local installation')
+        policy={'budget':build_policy(game,folder),'tech':build_tech_policy(game,folder)}
+    if params['controller']=='advisor':
+        _copy_steward(steward,mods)
+        mods_on.append('mod/stellar_steward.mod')
+    if template in ('smoke','contingency'):
+        crisis.build_crisis(mods,run_id=tag,smoke=template=='smoke')
+        mods_on.append('mod/'+crisis.MOD_KEY+'.mod')
+    _write(profile/'dlc_load.json',json.dumps(dict(disabled_dlcs=[],enabled_mods=mods_on)))
+    commands,checkpoints=_schedule(start,stop,template,params['controller'])
+    _write(profile/'commands_at_date.txt',commands)
+    config={'template':template,'params':params,'run_id':tag,'start':start,'stop':stop,
+            'profile_hash':fingerprint(mods),'checkpoint_dates':list(map(date,checkpoints)),
+            'baseline_info':info,'program_version':1,'policy':policy}
+    _write(profile/'plan.json',json.dumps(config,indent=2))
+    return config
+
+def arguments(plan:dict):
+    """Process arguments, one OS argument each. Never interpreted by a shell."""
+    days=plan['stop']-plan['start']+1
+    if not 2<=days<=72001:raise ValueError('Invalid interval')
+    flags=['-gdpr-compliant','--continuelastsave',f'-igc=fast_forward {days}',
+           '-gamestatetimer','-debug_mode']
+    if plan['params']['random']=='saved':flags.append('-loadrandomseed')
+    return flags
