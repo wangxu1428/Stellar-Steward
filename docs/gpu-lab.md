@@ -1,0 +1,32 @@
+# 群星自动测试台
+
+## 分开看三种证据
+
+1. [游戏实验室](game-lab.md)在有正版游戏和专用配置的 Windows 节点运行。月初预测先写盘，下一次结算再核对。按危机结束、核心归属与本国存续判断通关。即使面板战力很高，也不代表通关。
+2. 云端 L4 执行合成场景。industry14 测岗位、施工、科研和造舰排程，pressure14 测战损、库存、船坞排队和抵达，ledger14 测月单与收支。每批使用新种子。跨设备逐字段比较，前两项另用标量实现抽查，账本用标量实现全量比较。设备结果一致只说明实现相符。
+3. 攻略、推荐路线与玩家经验用于提出待测假设。缺失的玩家操作保留为空。相同初始存档的不同策略分支属于同一组，不拆进训练集和独立验证集。保留失败与观测截止样本。
+
+## 本地验证
+
+仓库根目录使用 Python 3.10+ 和 NumPy 运行下列测试。无需申请 GPU。
+
+```sh
+python -B -m unittest discover -s lab -t .
+python -B -m unittest discover -s research
+python -B -m research.industry14 --count 8192
+```
+
+## 云端差分
+
+运行节点需提供已授权的可信适配器目录。nodepool.py 封装 query() 和 call(method, **params)，分别返回活动运行时列表和官方 Colab 桥接的结构化响应。适配器、授权信息和个人配置留在本地。GPU 镜像需提供 NumPy、PyTorch CUDA 和 CuPy。下列命令中的路径均需指向独立目录。
+
+```sh
+python -B -m lab.gpu14 --pool ADAPTER --ticket PRIVATE/ticket.json --out PRIVATE/short --batches 6 --count 8192
+python -B -m lab.resident14 --pool ADAPTER --ticket PRIVATE/ticket.json --out PRIVATE/day
+```
+
+短测只在显式增加 --allocate 且没有活动实例、旧票据时申请一张 L4。此操作会消耗云端额度。已有票据时不加该参数。长测默认不申请新卡。若启用 --replace-once，连续三次查到空池才会尝试一次补卡，旧实例仍在、返回错误或已有补卡票据时都不重复申请。额度及回收规则由云服务决定。
+
+长测首启固定 24 小时窗口，重启沿用原截止时间。heartbeat.json 每 15 秒记录本机存活状态，last_contact 表示云端响应，last_progress 表示最后一次实际入库。每个完成批次在 checks.sqlite 中占一行，按编号、种子、模型、字段数和源码版本校验，失败批次不会记为通过。progress.jsonl 可回查断线。将空文件 STOP 放入该次输出目录会请求远端在当前批次后结束。云端自身也有时限。脚本不删除实例，不会在空闲时制造输入事件。
+
+云端只接收仓库内四个数值模块和测试驱动。工作负载不包含游戏文件、存档或云盘文档。运行任务时保留当前版本源码，变更应用于下一轮。用新的目录开始新的实验。
