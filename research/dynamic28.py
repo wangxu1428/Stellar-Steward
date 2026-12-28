@@ -73,14 +73,19 @@ def see(s,tape,i,t):
                 tape.menus[i]&~s.learned)
 
 
+# The five visible bits and the order family fully determine the first offer.
+# Entries 0..31 prefer science, 32..63 prefer resources. Zero means wait.
+_PICK_TABLE = np.array([
+    next((bit for bit in priority if mask & bit), 0)
+    for priority in ((2,1,16,4,8), (16,4,8,2,1))
+    for mask in range(32)
+], dtype=np.intp)
+_PICK_TABLE.flags.writeable = False
+
+
 def pick(view,orders):
-    # A/B prefer science offers. C/D prefer resource offers. None permits waiting.
-    prefer=orders>=2
-    card=np.zeros_like(orders)
-    for x,y in ((2,16),(1,4),(16,8),(4,2),(8,1)):
-        bit=np.where(prefer,y,x)
-        card=np.where((card==0)&((view.cards&bit)!=0),bit,card)
-    return card
+    index = (view.cards & np.intp(31)) | np.where(orders >= 2, 32, 0)
+    return _PICK_TABLE[index].astype(np.result_type(orders.dtype, np.intp), copy=False)
 
 
 def advance(v,orders,months,tape):
