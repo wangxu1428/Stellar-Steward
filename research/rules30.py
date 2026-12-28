@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from .deficit29 import RESOURCES
+from .scopes42 import Frame,Snapshot
 
 
 @dataclass(frozen=True)
@@ -20,22 +21,23 @@ BOOLEANS={'is_nomadic','country_uses_bio_ships','is_machine_empire','is_hive_emp
 
 
 def allows(expr,empire,logic='and'):
-    values=[]
-    for k,v in expr:
-        if k in ('owner','any_owned_planet','any_owned_species','NOT','OR','AND'):
-            match=allows(v,empire,'or' if k=='OR' else 'and')
-            values.append(not match if k=='NOT' else match)
-        elif k in BOOLEANS and v in ('yes','no'):
-            values.append((k in empire.flags)==(v=='yes'))
-        elif k=='is_archetype':
-            values.append(v in empire.species)
-        elif k=='is_planet_class':
-            values.append(v in empire.planets)
-        elif k=='has_origin':
-            values.append(v==empire.origin)
-        else:
-            raise ValueError('Unsupported condition '+k)
-    return any(values) if logic=='or' else all(values)
+    # The deficit table has country potentials and situation.owner potentials.
+    # Only membership by class/archetype is known. Never infer counts from it.
+    actor={k:k in empire.flags for k in BOOLEANS}
+    rows={'empire':dict(actor,has_origin=empire.origin)}
+    groups={}
+    owner={'empire':'empire'}
+    for group,kind,items in [('any_owned_planet','is_planet_class',empire.planets),
+                             ('any_owned_species','is_archetype',empire.species)]:
+        ids=tuple(group+':'+x for x in sorted(items))
+        groups[group]={'empire':ids}
+        for name,x in zip(ids,sorted(items)):
+            rows[name]={kind:x}
+            if group=='any_owned_planet':
+                owner[name]='empire'
+    schema={'any_owned_planet':{'is_planet_class'},'any_owned_species':{'is_archetype'}}
+    world=Snapshot(rows,{'owner':owner},groups,schema)
+    return world.matches(expr,Frame('empire'),logic.upper())
 
 
 def blocks(source):
