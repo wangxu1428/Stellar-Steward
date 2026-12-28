@@ -267,7 +267,7 @@ def load(path):
     return model
 
 
-def evaluate_profile(model,profile):
+def evaluate_profile(model,profile,*,on_time_only=False):
     """Read an explicitly selected new galaxy. No fitting or policy updates.
 
     Opening effects condition on a switch confirmed at day one. Absolute
@@ -288,8 +288,9 @@ def evaluate_profile(model,profile):
     records=[residual18._decode(line) for line in
              runner.local(profile/'panel_forecasts.jsonl').read_text('utf8').splitlines()]
     report,*_=residual18.compare(panel,records,recorded=True)
-    _check(report['first_opening']=='2200.01.01' and report['months']>=2 and
-           not report['totals']['all']['late'],'Missing or late observations')
+    _check(report['first_opening']=='2200.01.01' and report['months']>=2,'Missing observations')
+    late={(row['forecast']['run_id'],row['forecast']['date']) for row in records if row['late']}
+    _check(not late or on_time_only,'Late observations')
     opening={k:[] for k in KEYS}
     rolling={k:[] for k in KEYS}
     for unit,(_,frames) in panel.items():
@@ -299,16 +300,18 @@ def evaluate_profile(model,profile):
                   request['target']=='economic_policy_military')
         for key in KEYS:
             h=[f['resources'][key] for f in frames]
-            if switched and opening_effect(model,'economic_policy',key,h[0]['revenue']) is not None:
+            if (switched and (unit,frames[0]['date']) not in late and
+                    opening_effect(model,'economic_policy',key,h[0]['revenue']) is not None):
                 pred=predict(model,key,h[:1],switch='economic_policy')
                 delta=h[1]['stock']-h[0]['stock']
                 opening[key].append((abs(delta-h[0]['net']),abs(delta-pred)))
-            rolling[key].extend(example(h,i,key) for i in range(1,len(h)-1))
+            rolling[key].extend(example(h,i,key) for i in range(1,len(h)-1)
+                                if (unit,frames[i]['date']) not in late)
     first={k:dict(cases=len(items),net_mae=sum(a for a,_ in items)/len(items),
                   switched_mae=sum(b for _,b in items)/len(items))
            for k,items in opening.items() if items}
     return dict(mode='frozen_new_profile_replay',months=report['months'],countries=len(panel),
-                controller=result['controller'],opening_switched=first,
+                excluded_late_country_months=len(late),controller=result['controller'],opening_switched=first,
                 rolling={k:evaluate(model['resources'][k],rows,first=1) for k,rows in rolling.items()})
 
 

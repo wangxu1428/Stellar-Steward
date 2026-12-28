@@ -1,5 +1,19 @@
 # 用真实《群星》检验智能托管
 
+## 月度战备与就业重评
+
+在已经配置并有基线的私有测试节点运行。每个标签必须未使用。三组分别运行十年，保留原始存档和逐月日志。
+
+```powershell
+python -B -m lab run $node campaign $sha --months 120 --controller native --tag ga19n --timeout 960
+python -B -m lab run $node campaign $sha --months 120 --controller rule18 --tag ga19r --timeout 960
+python -B -m lab run $node campaign $sha --months 120 --controller gpu18 --tag ga19g --timeout 960
+python -B -m lab.paired18 --node $node --native ga19n --rule18 ga19r --gpu18 ga19g --separate-close --output work/checks/joint14/paired19
+python -B -m lab.actions19 --node $node --separate-close --output work/checks/joint14/paired19
+```
+
+两种干预复用已有开局经济策略，每月按库存、净流量、战争状态等决定是否启用额外的 AI 预算权重，并请求游戏重评岗位。预算标记不能证明每笔支出，重评和空岗变化也不能证明指定人口换岗。迁移事件数量与迁移人数分开统计，空字段保持未知。独立的预测回放默认拒绝迟到记录。显式使用 `evaluate_profile(..., on_time_only=True)` 会排除迟到国月并报告数量。实验不会向订阅版写入决策。
+
 ## 三组十年经济政策实验
 
 使用下文配置好的 4.6.2 隔离节点和已登记的开局。输出目录必须是新目录。默认只复核完成的实验。显式提供开局散列才会启动三个新游戏。每次开新实验都换前缀，程序保留失败现场。
