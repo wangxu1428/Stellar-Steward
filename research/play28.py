@@ -27,11 +27,19 @@ if __name__=='__main__':
     cli.add_argument('weights',type=Path)
     cli.add_argument('--seed',type=int,default=811001)
     cli.add_argument('--count',type=int,default=1)
+    cli.add_argument('--index',type=int,help='Inspect this row of the original batch')
     cli.add_argument('--stress',action='store_true')
     cli.add_argument('--group',type=int,choices=range(4))
     args=cli.parse_args()
     if not 1<=args.count<=100000:
         cli.error('Expected between one and 100000 simulations')
     case=d.prepare(json.loads(args.fit.read_text())['fit'],args.count,args.seed,args.stress)
+    if args.index is not None:
+        if not 0<=args.index<args.count:
+            cli.error('Index outside batch')
+        s,t,times=case
+        cut=slice(args.index,args.index+1)
+        case=(d.State(*(x[cut] for x in s)),d.Tape(t.menus[:,cut],t.onset[cut],
+              t.duration[cut],t.demand[cut]),times)
     print(json.dumps({k:replay(case,policy) for k,policy in
          [('balance',d.balance),('forecast',forecast),('ensemble',numpy_policy(args.weights,args.group))]}))
