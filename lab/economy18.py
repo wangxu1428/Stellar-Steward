@@ -7,6 +7,18 @@ from .panel17 import entries
 
 POLICIES={'economic_policy':'economic_policy_military','drone_policy':'drone_policy_thinker'}
 
+# L4 fit from research.industry18.train(cupy,131072,180884).
+# Frozen before the GPU trial. Inference requires neither CUDA nor NumPy.
+WEIGHTS=(-0.17947459091110804,0.5670745357731777,-0.5615057102776101,
+         -0.40215020046396904,0.3768254689869842,0.03569571413416411,
+         0.5140307985004278,-0.07196439001817995,0.47505470692321466,
+         -0.08731252795636897)
+
+
+def advantage(x):
+    from research.industry18 import basis
+    return sum(v*w for v,w in zip(basis(x),WEIGHTS,strict=True))
+
 
 def current(save):
     with zipfile.ZipFile(save) as archive:
@@ -40,6 +52,8 @@ def choose(x,controller):
     income,cost,stock,rate,_,_=x
     if controller=='rule18':
         return income*(1-rate)-cost+stock/24>=0
+    if controller=='gpu18':
+        return advantage(x)>0
     raise ValueError('Unknown trial')
 
 
@@ -51,10 +65,10 @@ def compile_trial(tag,save,rows,controller):
     for key,row in entries(tag,rows).items():
         cid=row['country_id']
         policy,before=states[cid]
-        if before!=policy+'_balanced':
-            raise ValueError('Need balanced day-zero policies')
+        if before not in (policy+'_balanced',POLICIES[policy]):
+            raise ValueError('Unsupported day-zero policy')
         x=pressure(source[cid],policy)
-        request=choose(x,controller)
+        request=before!=POLICIES[policy] and choose(x,controller)
         option=POLICIES[policy] if request else before
         decisions[key]=dict(country_id=cid,policy=policy,before=before,target=option,features=x)
         def marker(phase):

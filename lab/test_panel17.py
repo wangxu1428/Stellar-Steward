@@ -35,6 +35,13 @@ class LivePanelTests(unittest.TestCase):
         live.file.write_text('\n'.join(lines))
         self.assertRaises(ValueError,check)
 
+    def test_late_must_be_boolean(self):
+        live=panel17.LivePanel(self.path,self.plan)
+        live.consume(self.text.splitlines())
+        primary=panel17.read(self.text,self.plan)['test_c0'][1]
+        live.file.write_text(live.file.read_text().replace('"late": true','"late": 999',1))
+        self.assertRaises(ValueError,panel17.evaluate,self.text,self.plan,metadata(),primary,self.path)
+
     def test_absent_or_mixed_countries_rejected(self):
         one=self.text.split('SSTROW|1|test_c1')[0]
         self.assertRaises(ValueError,panel17.read,one,self.plan)

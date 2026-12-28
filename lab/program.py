@@ -28,7 +28,7 @@ CRISIS_DAY=50*360
 _ID=re.compile('[a-z][a-z0-9_]{0,39}')
 _ACTIVE=('steward','sprint',*doctrine.BRANCHES)
 _SPRINT=('sprint','sprint_reference')
-_TRIALS=('rule18',)
+_TRIALS=('rule18','gpu18')
 _CONTROLLERS=('passive','native','advisor','reference','sprint_reference',*_ACTIVE,*_TRIALS)
 # A worker never accepts command text, file paths, mod names or a remote URL.
 _REQUIRED={'baseline','months','controller','replicate','random'}
