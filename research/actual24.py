@@ -71,7 +71,7 @@ def inputs(row, frame, mode, initial):
     return raw, planet
 
 
-def activity(log):
+def activity(log,months=120):
     modes = {}
     hooks = Counter()
     for line in log.splitlines():
@@ -82,7 +82,7 @@ def activity(log):
             modes[tag,date] = mode
         if 'SSTFLEET24|' in line:
             date, kind, *_ = line.split('SSTFLEET24|',1)[1].strip().split('|')
-            if kind not in ('enter','auto','built') or not 0 <= program.day(date) <= 3601:
+            if kind not in ('enter','auto','built') or not 0 <= program.day(date) <= 30*months+1:
                 raise ValueError('unexpected fleet event')
             hooks[kind] += 1
     return modes, hooks
@@ -94,14 +94,15 @@ def examine(folder, data):
     report = json.loads((folder/'result.json').read_bytes())
     log = (folder/'logs/game.log').read_bytes()
     index = json.loads((folder/'monthly/index.json').read_bytes())
-    if (report['kind']!='game' or report['script_alerts'] or
+    months=plan['params']['months']
+    if (months not in (120,240) or report['kind']!='game' or report['script_alerts'] or
             report['log_hash']!=sha256(log).hexdigest() or
             data['plan_hash']!=sha256(meta).hexdigest() or data['run']!=plan['run_id'] or
-            data['controller']!=report['controller'] or len(data['months'])!=121):
+            data['controller']!=report['controller'] or len(data['months'])!=months+1):
         raise ValueError('Invalid profile')
     log = log.decode('utf8',errors='replace')
     panel = panel17.read(log,plan)
-    modes, hooks = activity(log)
+    modes, hooks = activity(log,months)
     stats = Counter()
     events = Counter()
     changed = Counter()
@@ -145,7 +146,7 @@ def examine(folder, data):
                 events['progress_changed'] += sum(bool(z['progress_delta']) for z in queue['changed'] or [])
                 events['busy_changed'] += int(bool(queue['busy']))
                 events['available_changed'] += int(bool(queue['available']))
-            if i == 120:
+            if i == months:
                 continue
             mode = modes.get((tag,date),'unobserved')
             x, chosen[cid] = inputs(r,frame,mode,initial[cid])
@@ -155,7 +156,7 @@ def examine(folder, data):
             stats['yard_busy'] += int(bool(r['queues']['busy']))
             stats['active_projects'] += sum(q['state']=='active' for q in r['queues']['projects'] or [])
         previous = snap
-        if i == 120:
+        if i == months:
             break
         ids, x = replay22.pack(sorted(raw))
         if not i:
@@ -175,7 +176,7 @@ def examine(folder, data):
                 stats['move'] += int(proposal['job']!='hold')
                 stats['reinforce'] += int(proposal['hulls']>0)
             summaries.append(dict(month=i,country=cid,planet=chosen[cid],**dec))
-    return dict(controller=data['controller'], checks=120*len(panel), intervals=120*len(panel),
+    return dict(controller=data['controller'], checks=months*len(panel), intervals=months*len(panel),
                 stats=dict(stats), changes=dict(changed), events=dict(events), hooks=dict(hooks),
                 pulse_stock_differences=dict(stocks), exceptions=counterexamples, proposals=summaries)
 

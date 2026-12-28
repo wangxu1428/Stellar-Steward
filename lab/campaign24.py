@@ -21,7 +21,7 @@ def compare(profiles, out, workers=4):
     arms = {k:paired18.verify(path,k,separate_close=True)
             for k,path in zip(names,paths,strict=True)}
     report = paired18.compare(arms)
-    if report['terminal_save']!='2210.01.01':
+    if report['terminal_save']!=runner.program.date(report['months']*30):
         raise ValueError('Expected monthly campaigns')
     write(out/'outcomes.json',report)
     write(out/'forecast.json',verify24.verify(paths))
@@ -36,14 +36,14 @@ def compare(profiles, out, workers=4):
     return summaries
 
 
-def run(node, baseline, prefix, replicate=0):
+def run(node, baseline, prefix, replicate=0, months=120):
     if not all(runner.program._ID.fullmatch(prefix+t) for t in 'nrg'):
         raise ValueError('Invalid run prefix')
     profiles = [node/'profiles'/(prefix+t) for t in 'nrg']
     if any(p.exists() for p in profiles):
         raise ValueError('Use a fresh prefix. Previous evidence is immutable.')
     for k,path in zip(('native','rule18','gpu18'),profiles,strict=True):
-        params = dict(controller=k,random='saved',months=120,
+        params = dict(controller=k,random='saved',months=months,
                       baseline=baseline,replicate=replicate)
         runner.execute(node,'campaign',params,tag=path.name,monthly=True)
     return profiles
@@ -56,6 +56,7 @@ if __name__=='__main__':
     source.add_argument('--baseline')
     parser.add_argument('--node',type=Path)
     parser.add_argument('--prefix')
+    parser.add_argument('--months',type=int,choices=(120,240),default=120)
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--workers',type=int,default=4)
     args = parser.parse_args()
@@ -63,5 +64,5 @@ if __name__=='__main__':
         parser.error('Expected a new output directory and positive workers')
     if args.baseline and not (args.node and args.prefix):
         parser.error('A new run requires an installed node and a new prefix')
-    profiles = args.profiles or run(args.node,args.baseline,args.prefix)
+    profiles = args.profiles or run(args.node,args.baseline,args.prefix,months=args.months)
     print(json.dumps(compare(profiles,args.out,args.workers),allow_nan=False))

@@ -10,7 +10,7 @@ from . import program, runner
 
 
 def filename(month):
-    if type(month) is not int or not 1 <= month <= 120:
+    if type(month) is not int or not 1 <= month <= 240:
         raise ValueError('Invalid campaign month')
     return 'autosave_' + program.date(30*month) + '.sav'
 
@@ -30,10 +30,12 @@ def validate(blob, name):
 
 class Capture:
     """Run as a journal heartbeat. Never mutate game-managed autosaves."""
-    def __init__(self, profile):
+    def __init__(self, profile, months=120):
+        if months not in (120,240):
+            raise ValueError('Unexpected duration')
         self.profile = Path(profile)
         self.folder = self.profile/'monthly'
-        self.expected = {filename(i) for i in range(1,121)}
+        self.expected = {filename(i) for i in range(1,months+1)}
         self.copied = {}
 
     def poll(self):
@@ -61,14 +63,16 @@ class Capture:
 
 
 def files(profile, plan):
-    """Return opening plus all 120 internal-date-checked, sealed snapshots."""
+    """Return opening plus all internal-date-checked, sealed snapshots."""
     from .fleets24 import hooks
     if (plan.get('monthly_capture') != 1 or plan['template'] != 'campaign'
-            or plan['start'] != 0 or plan['stop'] != 3600):
+            or plan['start'] != 0 or plan['stop'] not in (3600,7200)
+            or plan['stop'] != plan['params'].get('months',120)*30):
         raise ValueError('Expected a monthly campaign')
     root = runner.local(profile/'monthly', directory=True)
     index = json.loads(runner.local(root/'index.json').read_bytes())
-    if set(index) != {filename(i) for i in range(1,121)}:
+    months=plan['stop']//30
+    if set(index) != {filename(i) for i in range(1,months+1)}:
         raise ValueError('Incomplete capture')
     for name, body in hooks().items():
         file = runner.local(profile/'mod/stellar_steward_observer'/name)
@@ -81,7 +85,7 @@ def files(profile, plan):
     if runner.digest(seed) != plan['params']['baseline']:
         raise ValueError('Wrong seed')
     yield seed
-    for i in range(1,121):
+    for i in range(1,months+1):
         name = filename(i)
         f = runner.local(root/name)
         data = f.read_bytes()

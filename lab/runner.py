@@ -309,7 +309,7 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         journal=Journal(profile,plan)
         if monthly:
             from .archive24 import Capture
-            sampler=Capture(profile)
+            sampler=Capture(profile,params['months'])
             prior_heartbeat=heartbeat
             def heartbeat():
                 if prior_heartbeat is not None:

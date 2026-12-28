@@ -16,6 +16,15 @@ def save_blob(date, meta=None):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_full_twenty_year_window(self):
+        monitor=a.Capture(Path('unused'),240)
+        self.assertEqual(len(monitor.expected),240)
+        self.assertIn('autosave_2220.01.01.sav',monitor.expected)
+        with self.assertRaises(ValueError):
+            a.filename(241)
+        with self.assertRaises(ValueError):
+            a.Capture(Path('unused'),239)
+
     def test_twelve_months_per_year(self):
         self.assertEqual(a.filename(1),'autosave_2200.02.01.sav')
         self.assertEqual(a.filename(120),'autosave_2210.01.01.sav')

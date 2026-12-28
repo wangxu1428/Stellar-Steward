@@ -69,9 +69,9 @@ def _match(frame,save,*,separate_close=False):
     return differences
 
 
-def _metrics(frames,first,end,*,separate_close=False):
-    _check(len(frames)==121 and all(f['date']==program.date(i*30)
-           and f['days_passed']==i*30 for i,f in enumerate(frames)),'Incomplete ten-year ledger')
+def _metrics(frames,first,end,*,separate_close=False,months=120):
+    _check(len(frames)==months+1 and all(f['date']==program.date(i*30)
+           and f['days_passed']==i*30 for i,f in enumerate(frames)),'Incomplete ledger')
     _match(frames[0],first)
     differences=_match(frames[-1],end,separate_close=separate_close)
     _check(first['country_id']==end['country_id'] and first['origin']==end['origin'],
@@ -101,20 +101,23 @@ def verify(profile,controller,*,separate_close=False):
     result=_read(path/'result.json')
     args=plan['params']
     _check(controller in PROFILES and plan['template'] in ('decade','campaign') and args['controller']==controller
-           and args['months']==120 and args['random']=='saved','Unexpected experiment')
+           and args['months'] in (120,240) and args['random']=='saved','Unexpected experiment')
+    months=args['months']
+    _check(months==120 or plan['template']=='campaign' and plan.get('monthly_capture')==1,
+           'Twenty-year trials require monthly saves')
     _check(launch['build_hash']==runner.installed(path.parents[1])[3],'Executable changed')
     report=audit.audit(path,fixtures=False)
     for k in ('run_id','build','log_hash','baseline','controller','panel','observed','last_date'):
         _check(report[k]==result[k],'Recorded result changed: '+k)
-    _check(report['kind']=='game' and report['observed']==121 and not report['loss_date']
-           and not report['script_alerts'] and report['last_date']=='2210.01.01','Incomplete game')
+    _check(report['kind']=='game' and report['observed']==months+1 and not report['loss_date']
+           and not report['script_alerts'] and report['last_date']==program.date(months*30),'Incomplete game')
     folder=path/'save games/lab'
     start=runner.local(folder/'seed.sav')
     date='2210.01.02'
     if plan.get('monthly_capture')==1:
         from .archive24 import files
         terminal=list(files(path,plan))[-1]
-        date='2210.01.01'
+        date=program.date(months*30)
     else:
         terminal=runner.local(folder/'autosave_2210.01.02.sav')
     seed=ends18.snapshot(start)
@@ -161,11 +164,11 @@ def verify(profile,controller,*,separate_close=False):
                        policy=policy,before=option,target=target,outcome=phase,
                        kept=phase=='keep',blocked=phase=='blocked',end_option=finish,
                        target_at_end=finish==target if decisions else None,
-                       **_metrics(frames,initial[cid],last[cid],separate_close=separate_close))
+                       **_metrics(frames,initial[cid],last[cid],separate_close=separate_close,months=months))
         openings[cid]=frames[0]
     _check(runner.digest(terminal)==final['sha256'] and runner.digest(path/'logs/game.log')==report['log_hash'],
            'Evidence changed during check')
-    return dict(template=plan['template'],execution=execution,terminal_date=date,
+    return dict(template=plan['template'],execution=execution,terminal_date=date,months=months,
                 signature=(args['baseline'],args['replicate'],launch['build_hash'],seed['version'],
                            launch['flags'],plan['panel_rule'],plan['trend_rule'],plan['template']),
                 openings=openings,rows=rows)
@@ -178,7 +181,7 @@ def compare(arms):
            'Cannot mix campaign and decade')
     rows=[]
     for name,arm in arms.items():
-        _check(arm.get('terminal_date')==baseline.get('terminal_date')
+        _check(arm.get('months')==baseline.get('months') and arm.get('terminal_date')==baseline.get('terminal_date')
                and arm['signature']==baseline['signature'] and arm['openings']==baseline['openings']
                and arm['rows'].keys()==baseline['rows'].keys(),'Not the same opening conditions')
         for n,cid in enumerate(sorted(arm['rows'])):
@@ -194,8 +197,8 @@ def compare(arms):
         totals['outcomes']=dict(Counter(r['outcome'] for r in trials))
         summary[name]=totals
     return dict(version=baseline['signature'][3],template=baseline.get('template','decade'),
-                months=120,empires=len(baseline['rows']),
-                first_settlement='2200.02.01',last_settlement='2210.01.01',
+                months=baseline.get('months',120),empires=len(baseline['rows']),
+                first_settlement='2200.02.01',last_settlement=program.date(30*baseline.get('months',120)),
                 terminal_save=baseline.get('terminal_date','2210.01.02'),
                 paired_single_galaxy=True,causal_effect_proven=False,summary=summary,rows=rows)
 

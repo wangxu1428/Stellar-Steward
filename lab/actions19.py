@@ -92,7 +92,7 @@ def _monthly(key,decision):
     {effect(key,'balanced')}'''
 
 
-def campaign_files(game,decisions):
+def campaign_files(game,decisions,months=120):
     """Return isolated observer files and the post-opening country initializer."""
     from . import staff19
     from work.ai_native14 import _sources,_budget,FLAG
@@ -128,7 +128,7 @@ def campaign_files(game,decisions):
             id = {event}
             is_triggered_only = yes
             hide_window = yes
-            trigger = {{ {gate} has_country_flag = sst19_managed days_passed < 3600 }}
+            trigger = {{ {gate} has_country_flag = sst19_managed days_passed < {months*30} }}
             immediate = {{
                 {_monthly(key,decision)}
             }}
@@ -159,7 +159,8 @@ def summarize(text,plan):
     choices=plan.get('decisions',{})
     managed=plan['params']['controller'] in ('rule18','gpu18')
     _require(set(choices)==(set(roster) if managed else set()),'decision scope')
-    calendar=[program.date(t) for t in range(0,3600,30)]
+    stop=plan['params'].get('months',120)*30
+    calendar=[program.date(t) for t in range(0,stop,30)]
     timeline={k:{} for k in choices}
     modes={k:Counter() for k in roster}
     events={k:Counter() for k in roster}
@@ -167,7 +168,7 @@ def summarize(text,plan):
         if 'SSTTRACE|' in line:
             _require(line.count('SSTTRACE|')==1,'trace collision')
             key,stamp,kind,*fields=line.split('SSTTRACE|',1)[1].strip().split('|')
-            _require(key in roster and 0<=program.day(stamp)<=3601,'trace owner/date')
+            _require(key in roster and 0<=program.day(stamp)<=stop+1,'trace owner/date')
             _require(kind in ('move','delivery','claim','policy')
                      and len(fields)==4+int(kind=='move'),'trace columns')
             for item in fields[:4]:_number(item)
@@ -224,7 +225,7 @@ def check_campaign(path,plan,text,source,game):
     if plan['params']['controller']!='native':
         _require(plan.get('management')==1,'unversioned executor')
         from .program import _sprint_sources
-        managed,initializer=campaign_files(_sprint_sources(game),plan['decisions'])
+        managed,initializer=campaign_files(_sprint_sources(game),plan['decisions'],plan['params']['months'])
         _require(initializer in source,'wrong managed country initializer')
         expected.update(managed)
     else:
@@ -239,8 +240,10 @@ def check_campaign(path,plan,text,source,game):
     # Per-country save flags independently prove that the final gate and the
     # sampling identity persisted. They are not a receipt for a ship order.
     from .order_save16 import _block,_records
-    terminal=runner.local(path/('monthly/autosave_2210.01.01.sav' if plan.get('monthly_capture')==1
-                                else 'save games/lab/autosave_2210.01.02.sav'))
+    from . import program
+    stop=plan['stop']
+    terminal=runner.local(path/(f'monthly/autosave_{program.date(stop)}.sav' if plan.get('monthly_capture')==1
+                                else f'save games/lab/autosave_{program.date(stop+1)}.sav'))
     with zipfile.ZipFile(terminal) as archive:
         countries=_records(_block(archive.read('gamestate').decode('utf8').replace('\r',''),'country',0),1)
     finish={}

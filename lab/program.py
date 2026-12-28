@@ -65,8 +65,8 @@ def check_job(template,params):
         raise ValueError('Smoke is a short passive test')
     if template in ('orders','sensors','panel') and (params['months']>12 or params['controller'] not in ('native','passive')):
         raise ValueError('Daily order trace requires a passive or native run of at most one year')
-    if template=='campaign' and (params['months']!=120 or params['controller'] not in ('native',*_TRIALS) or params['random']!='saved'):
-        raise ValueError('Require ten years and a supported campaign controller')
+    if template=='campaign' and (params['months'] not in (120,240) or params['controller'] not in ('native',*_TRIALS) or params['random']!='saved'):
+        raise ValueError('Require ten or twenty years and a supported campaign controller')
     if template not in ('decade','campaign') and params['controller'] in _TRIALS:
         raise ValueError('Economic trials require decade')
     if template=='decade' and (params['months']!=120 or params['controller'] not in ('native',*_TRIALS) or params['random']!='saved'):
@@ -333,7 +333,7 @@ show_startup_game_info="Corona Borealis v4.6"
         if template=='campaign':
             from .actions19 import campaign_files
             if not game:raise ValueError('Campaign requires a local game')
-            managed,initializer=campaign_files(_sprint_sources(game),extra['decisions'])
+            managed,initializer=campaign_files(_sprint_sources(game),extra['decisions'],params['months'])
             for fn,body in managed.items():
                 _write(folder/fn,body)
             action+='\n'+initializer
