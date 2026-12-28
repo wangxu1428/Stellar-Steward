@@ -293,7 +293,12 @@ def audit(profile,*,fixtures=True):
     if plan['params']['controller']=='advisor':
         _require(session['advisor'] and not suspect,'Advisor failed engine validation')
     active=sorted({k for row in diffs for k in row['active']})
+    forecast=None
+    if 'prior' in plan:
+        from .bills16 import score
+        forecast=score(profile,profile.parent.parent)
     return dict(run_id=plan['run_id'],template=plan['template'],controller=plan['params']['controller'],
+                order_forecast=forecast,
                 build=meta['build'],baseline=plan['params']['baseline'],random=plan['params']['random'],
                 profile_hash=plan['profile_hash'],log_hash=digest(profile/'logs/game.log'),kind='game',
                 inactive_workshop_descriptors=session['inactive_workshop_descriptors'],

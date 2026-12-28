@@ -26,7 +26,9 @@ def main(argv=None):
         if key in ('run','work'):
             cmd.add_argument('--steward',type=Path,help='Local trusted advisor build folder')
             cmd.add_argument('--timeout',type=int,default=10800)
-        if key=='run':cmd.add_argument('--tag')
+        if key=='run':
+            cmd.add_argument('--tag')
+            cmd.add_argument('--orders-from',help='Prior orders run tag, for same-opening forecast comparison')
         if key=='work':
             cmd.add_argument('worker')
             cmd.add_argument('--limit',type=int,default=1)
@@ -44,7 +46,8 @@ def main(argv=None):
     elif k=='import':data={'baseline':runner.install_seed(args.node,args.source)}
     elif k=='submit':data={'job':queue.submit(args.template,params)}
     elif k=='run':
-        data=runner.execute(args.node,args.template,params,steward=args.steward,tag=args.tag,total=args.timeout)
+        data=runner.execute(args.node,args.template,params,steward=args.steward,tag=args.tag,total=args.timeout,
+                            orders_from=args.orders_from)
     elif k=='work':
         if args.limit<=0:parser.error('Use a positive job limit')
         for _ in range(args.limit):

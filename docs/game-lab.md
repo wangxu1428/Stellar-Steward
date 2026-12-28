@@ -52,6 +52,20 @@ python -B -m lab compare "$node\profiles\cmp01" "$node\profiles\cmp02"
 
 ## 自动采集与差分
 
+### 逐日核对订单与重复实验
+
+独立节点可用同一存档做最长 12 个月的受控实验。以下命令沿用前文的节点和基线变量，每次使用新的运行名。
+
+```powershell
+python -B -m lab run $node orders $key --months 12 --controller native --tag trace01
+python -B -m lab run $node orders $key --months 12 --controller native --tag trace02 --orders-from trace01
+python -B -m lab audit "$node/profiles/trace02"
+```
+
+第一局保留月初脉冲、每日库存、行动和完工记录。第二局启动前，工具从第一局提取有证据的一次性费用并锁定计划。每月同时记录原预测与扣减计划费用后的预测，结果见 `order_forecast`。每次复核都需要保留原实验目录、同版本实验程序和游戏数据。该方法只用于同一开局与控制器的重复实验，不推断任意文明未来会下相同订单。
+
+开工指令、施工计数增加和同日价格吻合时记录站点支出。工程船和地块障碍采用费用、基础工期、完工事件和数量变化交叉推断。其他修正、加速、退款和同日多单可能阻止匹配。月初以当天脉冲库存为起点，避免把月收入抵消成支出。只接纳能被这些规则解释的付款。不得把事后读到的月末净额输入当月预测。
+
 单局报告中的 `economy.stock_gaps` 按时间展示前 12 项无法解释的库存变化。数值为库存实际变化减去期末净额。完整计数见 `signals.unexplained_stock_delta`。仅凭差额无法判定具体操作。
 
 对照报告的 `failed` 统计两组差值预测超差的次数。`calibration.failed_by_run` 按命令参数顺序分别统计两组在共同月份的预测超差次数。`masked_rows` 记录差值合格但至少有一组单独超差的项目数，`first_masked` 给出首例。检查差值看 `difference_ok`，检查逐组预测看 `predictions_ok`，没有完整月份时两者均为假。

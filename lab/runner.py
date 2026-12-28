@@ -242,9 +242,13 @@ class Journal:
             self.last=frame['date']
             if program.day(self.last)>=self.plan['stop']:continue
             p=reconcile.freeze_prediction(frame,run_id=tag)
+            record=dict(prediction=p,received=utc(),next_in_buffer=remaining>0)
+            if 'prior' in self.plan:
+                from .bills16 import shadow
+                record['shadow']=shadow(frame,self.plan['prior'],tag)
             self.late+=int(remaining>0)
             with self.file.open('a',encoding='utf8',newline='\n') as stream:
-                stream.write(json.dumps(dict(prediction=p,received=utc(),next_in_buffer=remaining>0),
+                stream.write(json.dumps(record,
                                         allow_nan=False,separators=(',',':'))+'\n')
 
     def wait(self,process,*,boot=240,idle=180,total=10800,heartbeat=None):
@@ -263,7 +267,7 @@ class Journal:
             time.sleep(0.15 if self.seen else 0.4)
 
 
-def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=None):
+def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=None,orders_from=None):
     """One synchronous run. Hold the node across preparation, play and audit."""
     node,game,exe,build=installed(node)
     with _exclusive(node):
@@ -273,7 +277,17 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         tag=tag or 'r'+uuid.uuid4().hex[:20]
         if not program._ID.fullmatch(tag):raise ValueError('Invalid tag')
         profile=node/'profiles'/tag
+        if orders_from is not None:
+            if template!='orders' or tag==orders_from:
+                raise ValueError('Expected a separate orders calibration run')
+            from .bills16 import prior
+            model=prior(node,orders_from,params)
+            if model['build']!=build:
+                raise ExperimentError('Prior used a different game build')
         plan=program.prepare(profile,source,tag,template,params,steward=steward,game=game)
+        if orders_from is not None:
+            plan['prior']=model
+            local(profile/'plan.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
         flags=program.arguments(plan)
         receipt={'run_id':tag,'opened':utc(),'build_hash':build,'flags':flags,
                  'plan_hash':digest(profile/'plan.json'),'rule_hash':digest(reconcile.__file__),
