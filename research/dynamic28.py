@@ -1,0 +1,165 @@
+"""Twenty-year mobilization exercise. Policies never receive the random tape."""
+from typing import NamedTuple
+import numpy as np
+
+
+class Tape(NamedTuple):
+    menus: np.ndarray
+    onset: np.ndarray
+    duration: np.ndarray
+    demand: np.ndarray
+
+
+class View(NamedTuple):
+    left: int
+    alloy: np.ndarray
+    research: np.ndarray
+    forge: np.ndarray
+    lab: np.ndarray
+    reserve: np.ndarray
+    target: np.ndarray
+    learned: np.ndarray
+    short: np.ndarray
+    war: np.ndarray
+    age: np.ndarray
+    cards: np.ndarray
+
+
+class State(NamedTuple):
+    alloy: np.ndarray
+    research: np.ndarray
+    forge: np.ndarray
+    lab: np.ndarray
+    reserve: np.ndarray
+    target: np.ndarray
+    learned: np.ndarray
+    short: np.ndarray
+
+
+def prepare(fit,n,seed,hard=False):
+    # Changed-menu frequencies, never probabilities for unobserved vanilla cards.
+    rng=np.random.default_rng(seed)
+    freq={int(k):v for k,v in fit['offers'].items()}
+    if sum(freq.values())!=fit['changes'] or not all(0<=k<32 for k in freq):
+        raise ValueError('Invalid card histogram')
+    step=int(fit['gap'])
+    if not 1<=step<=60:
+        raise ValueError('Bad observation interval')
+    times=tuple(range(0,240,step))
+    menus=rng.choice(sorted(freq),size=(len(times),n),
+                     p=[freq[k]/fit['changes'] for k in sorted(freq)])
+    def draw(lo,hi):
+        return rng.integers(lo,hi+1,n)
+    # For stress testing we deliberately oversample wars relative to the lab.
+    war=rng.random(n)<(.9 if hard else .55)
+    onset=np.where(war,draw(22,110) if hard else draw(48,182),999)
+    span=int(np.median(fit['war_span']))
+    duration=draw(span+15,span+45) if hard else draw(max(1,span-12),span+12)
+    demand=draw(-7,7)+round(fit['gross_use'])
+    forge=draw(-9,6)+round(fit['alloy'])
+    lab=draw(-40,40)+round(fit['science'])
+    a=draw(100,1000)
+    zero=np.zeros_like(a)
+    reserve=a+240*forge+draw(300,3000)
+    target=240*lab+draw(2400,8200)
+    return State(a,zero,forge,lab,reserve,target,zero,zero),Tape(menus,onset,duration,demand),times
+
+
+def see(s,tape,i,t):
+    active=(t>=tape.onset)&(t<tape.onset+tape.duration)
+    return View(240-t,*s,np.where(active,tape.demand,0),np.where(active,t-tape.onset,0),
+                tape.menus[i]&~s.learned)
+
+
+def pick(view,orders):
+    # A/B prefer science offers. C/D prefer resource offers. None permits waiting.
+    prefer=orders>=2
+    card=np.zeros_like(orders)
+    for x,y in ((2,16),(1,4),(16,8),(4,2),(8,1)):
+        bit=np.where(prefer,y,x)
+        card=np.where((card==0)&((view.cards&bit)!=0),bit,card)
+    return card
+
+
+def advance(v,orders,months,tape):
+    if orders.shape!=v.war.shape or orders.dtype.kind not in 'iu' or np.any((orders<0)|(orders>3)):
+        raise ValueError('Invalid policy action')
+    card=pick(v,orders)
+    industry=orders%2
+    # One funded workforce tranche commissioned per window, after a 12-month delay.
+    # New research takes effect next window. Its payoffs are scenario assumptions.
+    t=240-v.left
+    begin=np.clip(tape.onset-t,0,months)
+    end=np.clip(tape.onset+tape.duration-t,0,months)
+    def stock(m):
+        return v.alloy+m*v.forge+3*industry*np.maximum(m-12,0)-tape.demand*np.maximum(np.minimum(m,end)-begin,0)
+    # Minimum of the piecewise affine inventory is at an endpoint or a slope change.
+    low=np.minimum.reduce([v.alloy,stock(end),stock(min(12,months)),stock(months)])
+    short=np.maximum(0,-low)
+    a=stock(months)+short
+    r=v.research+months*v.lab+4*(1-industry)*max(0,months-12)
+    forge=v.forge+industry*3+2*(card==4)+(card==8)+4*(card==16)
+    lab=v.lab+4*(1-industry)+5*(card==1)+7*(card==2)
+    return State(a,r,forge,lab,v.reserve,v.target,v.learned|card,v.short+short)
+
+
+def gaps(v):
+    return v.reserve-v.alloy-v.left*v.forge, v.target-v.research-v.left*v.lab
+
+
+def reactive(v):
+    # A rolling version of the existing wartime / low-stock posture.
+    return 3*((v.war>0)|(v.alloy<100)).astype(np.int64)
+
+
+def balance(v):
+    # Equalize uncovered workforce-months, using only observable war pressure.
+    a,r=gaps(v)
+    pressure=v.war*np.minimum(v.left,np.maximum(5,35-v.age))
+    industry=((a+pressure)*4>r*3)|((v.war>v.forge)&(v.alloy<400))
+    return 3*industry.astype(np.int64)
+
+
+def features(v):
+    a,r=gaps(v)
+    return np.stack([np.full(v.alloy.shape,v.left/240),v.alloy/5000,v.research/30000,v.forge/50,v.lab/150,
+        v.reserve/10000,v.target/40000,v.war/50,v.age/60,a/3000,r/6000,
+        (4*a-3*r)/10000,v.short/500,*[(v.cards>>i)&1 for i in range(5)],
+        *[(v.learned>>i)&1 for i in range(5)]],1).astype(np.float32)
+
+
+def score(s):
+    return (s.short==0)&(s.alloy>=s.reserve)&(s.research>=s.target)
+
+
+def value(s):
+    loss=(np.maximum(0,s.reserve-s.alloy)/1500+np.maximum(0,s.target-s.research)/2000+
+          s.short/400+(s.short>0)*1.)
+    return score(s)*2.-np.minimum(loss,5.)
+
+
+def play(case,policy,record=False):
+    s,tape,times=case
+    history=[]
+    for i,t in enumerate(times):
+        v=see(s,tape,i,t)
+        act=policy(v)
+        if record:
+            history.append((v,act))
+        s=advance(v,act,(times+(240,))[i+1]-t,tape)
+    return s,history
+
+
+def counterfactual(case,history,i,ids):
+    # Offline labels only. Intervene now, then apply the same balance rule.
+    _,tape,times=case
+    idx=np.repeat(ids,4)
+    t=Tape(tape.menus[:,idx],tape.onset[idx],tape.duration[idx],tape.demand[idx])
+    obs=history[i][0]
+    v=View(obs.left,*(x[idx] for x in obs[1:]))
+    for j in range(i,len(times)):
+        if j!=i:
+            v=see(s,t,j,times[j])
+        action=np.tile(np.arange(4),len(ids)) if j==i else balance(v)
+        s=advance(v,action,(times+(240,))[j+1]-times[j],t)
+    return value(s).reshape(-1,4)
