@@ -101,8 +101,9 @@ def construction(s,ids):
     return work
 
 
-def collect(job,ids):
-    s=source(job)
+def collect(job,ids,s=None):
+    if s is None:
+        s=source(job)
     countries=table(s,b'country')
     fleets=table(s,b'fleet')
     members={}
