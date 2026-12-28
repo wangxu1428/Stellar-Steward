@@ -89,8 +89,10 @@ class Tech:
 
 class Catalog:
     """Read definitions from an installed game. Does not import the mod builder."""
-    def __init__(self, game=DEFAULT_GAME):
-        common = Path(game)/'common'
+    def __init__(self, game=DEFAULT_GAME, *, common=None):
+        # A read-only snapshot can supply the same glob and read_text interface.
+        if common is None:
+            common = Path(game)/'common'
         variables = {}
         for f in sorted((common/'scripted_variables').glob('*.txt')):
             variables.update(re.findall(r'(?m)^\s*(@\w+)\s*=\s*(-?[\d.]+)', _read(f)))
