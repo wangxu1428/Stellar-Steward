@@ -96,10 +96,12 @@ def _write(path:Path,text:str):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open('x',encoding='utf8',newline='\n') as file:file.write(text.rstrip()+'\n')
 
-def _schedule(start,stop,template,controller):
+def _schedule(start,stop,template,controller,*,monthly=False):
     """Don't run fast_forward *inside* a date callback: it can reenter it."""
     opening = date(start)
     rows=[f'{opening} = "event sstlab.2"']
+    if monthly:
+        rows.insert(0, f'{opening} = "game_speed 5"')
     if template in ('orders','sensors'):
         rows.extend(f'{date(t)} = "event sstord.1"' for t in range(start,stop+1))
     if controller not in ('passive','advisor'):
@@ -227,10 +229,12 @@ def _sprint_sources(game):
     return common.parent
 
 
-def prepare(profile:Path,source:Path,tag:str,template:str,params:dict,*,steward=None,game=None):
+def prepare(profile:Path,source:Path,tag:str,template:str,params:dict,*,steward=None,game=None,monthly=False):
     """Prepare one new profile, without ever writing through the source save."""
     if not isinstance(tag,str) or not _ID.fullmatch(tag):raise ValueError('Invalid run tag')
     start,stop=check_input(inspect_save(source),template,params)
+    if monthly and (template!='campaign' or start!=0):
+        raise ValueError('Monthly capture requires a day-zero campaign')
     profile=Path(profile)
     profile.mkdir(parents=True,exist_ok=False)
     target=profile/'save games/lab/seed.sav'
@@ -252,7 +256,7 @@ graphics={
 sound_fx_volume=0.000000
 music_volume=0.000000
 master_volume=0.000000
-autosave='''+('1' if template in ('orders','decade','campaign') else '0')+'''
+autosave='''+('2' if monthly else '1' if template in ('orders','decade','campaign') else '0')+'''
 autosave_to_cloud=no
 tutorial=0
 show_startup_game_info="Corona Borealis v4.6"
@@ -313,6 +317,10 @@ show_startup_game_info="Corona Borealis v4.6"
         if template=='campaign':
             from .actions19 import hooks
             files.update(hooks(tag,extra['panel']))
+            if monthly:
+                from . import fleets24
+                files.update(fleets24.hooks())
+                extra['monthly_capture']=1
     for fn,body in files.items():
         _write(folder/fn,body)
     events=_events(tag,template,params['controller'],census='technology' in extra)
@@ -357,7 +365,7 @@ show_startup_game_info="Corona Borealis v4.6"
     if template in ('smoke','contingency'):
         crisis.build_crisis(mods,run_id=tag,smoke=template=='smoke')
     _write(profile/'dlc_load.json',load_list(template,params['controller']))
-    commands,checkpoints=_schedule(start,stop,template,params['controller'])
+    commands,checkpoints=_schedule(start,stop,template,params['controller'],monthly=monthly)
     _write(profile/'commands_at_date.txt',commands)
     config={'template':template,'params':params,'run_id':tag,'start':start,'stop':stop,
             'profile_hash':fingerprint(mods),'checkpoint_dates':list(map(date,checkpoints)),
@@ -373,5 +381,7 @@ def arguments(plan:dict):
     if not 2<=days<=72001:raise ValueError('Invalid interval')
     flags=['-gdpr-compliant','--continuelastsave',f'-igc=fast_forward {days}',
            '-gamestatetimer','-debug_mode']
+    if plan.get('monthly_capture')==1:
+        flags[2]='-igc=game_paused false'
     if plan['params']['random']=='saved':flags.append('-loadrandomseed')
     return flags

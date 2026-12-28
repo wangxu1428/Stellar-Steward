@@ -276,7 +276,7 @@ class Journal:
             time.sleep(0.15 if self.seen else 0.4)
 
 
-def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=None,orders_from=None):
+def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=None,orders_from=None,monthly=False):
     """One synchronous run. Hold the node across preparation, play and audit."""
     node,game,exe,build=installed(node)
     with _exclusive(node):
@@ -293,7 +293,7 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
             model=prior(node,orders_from,params)
             if model['build']!=build:
                 raise ExperimentError('Prior used a different game build')
-        plan=program.prepare(profile,source,tag,template,params,steward=steward,game=game)
+        plan=program.prepare(profile,source,tag,template,params,steward=steward,game=game,monthly=monthly)
         if orders_from is not None:
             plan['prior']=model
             from .commission16 import learn
@@ -307,6 +307,14 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
                  'commands_hash':digest(profile/'commands_at_date.txt'),'rule':'net'}
         write(profile/'launch.json',receipt)
         journal=Journal(profile,plan)
+        if monthly:
+            from .archive24 import Capture
+            sampler=Capture(profile)
+            prior_heartbeat=heartbeat
+            def heartbeat():
+                if prior_heartbeat is not None:
+                    prior_heartbeat()
+                sampler.poll()
         marker=game/'userdir.txt'
         dest=profile.as_posix().encode('ascii')
         with marker.open('xb') as output:output.write(dest)
@@ -328,6 +336,8 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
                     elapsed=round(time.monotonic()-elapsed,3),closed=utc()))
         if not (profile/'logs/system.log').is_file():raise ExperimentError('Missing isolated system log')
         if heartbeat is not None:heartbeat()
+        if monthly:
+            sampler.finish()
         from .audit import audit
         result=audit(profile)
         write(profile/'result.json',result)

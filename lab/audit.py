@@ -200,7 +200,8 @@ def _evidence(profile):
     info=inspect_save(local(profile/'save games/lab/seed.sav'))
     _require(info==plan['baseline_info'],'Unexpected baseline')
     start,stop=program.check_input(info,plan['template'],plan['params'])
-    cmds,dates=program._schedule(start,stop,plan['template'],plan['params']['controller'])
+    cmds,dates=program._schedule(start,stop,plan['template'],plan['params']['controller'],
+                                 monthly=plan.get('monthly_capture')==1)
     _require((plan['start'],plan['stop'])==(start,stop) and plan['checkpoint_dates']==list(map(program.date,dates))
              and program.arguments(plan)==receipt['flags'] and
              (profile/'commands_at_date.txt').read_text('utf8').rstrip()==cmds,'Unexpected program')

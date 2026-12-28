@@ -110,10 +110,16 @@ def verify(profile,controller,*,separate_close=False):
            and not report['script_alerts'] and report['last_date']=='2210.01.01','Incomplete game')
     folder=path/'save games/lab'
     start=runner.local(folder/'seed.sav')
-    terminal=runner.local(folder/'autosave_2210.01.02.sav')
+    date='2210.01.02'
+    if plan.get('monthly_capture')==1:
+        from .archive24 import files
+        terminal=list(files(path,plan))[-1]
+        date='2210.01.01'
+    else:
+        terminal=runner.local(folder/'autosave_2210.01.02.sav')
     seed=ends18.snapshot(start)
     final=ends18.snapshot(terminal)
-    _check(seed['date']=='2200.01.01' and final['date']=='2210.01.02'
+    _check(seed['date']=='2200.01.01' and final['date']==date
            and seed['sha256']==args['baseline']==report['baseline']
            and seed['version']==final['version']==report['build']==program.VERSION,'Wrong saves')
     initial={r['country_id']:r for r in seed['countries']}
@@ -159,7 +165,7 @@ def verify(profile,controller,*,separate_close=False):
         openings[cid]=frames[0]
     _check(runner.digest(terminal)==final['sha256'] and runner.digest(path/'logs/game.log')==report['log_hash'],
            'Evidence changed during check')
-    return dict(template=plan['template'],execution=execution,
+    return dict(template=plan['template'],execution=execution,terminal_date=date,
                 signature=(args['baseline'],args['replicate'],launch['build_hash'],seed['version'],
                            launch['flags'],plan['panel_rule'],plan['trend_rule'],plan['template']),
                 openings=openings,rows=rows)
@@ -172,7 +178,8 @@ def compare(arms):
            'Cannot mix campaign and decade')
     rows=[]
     for name,arm in arms.items():
-        _check(arm['signature']==baseline['signature'] and arm['openings']==baseline['openings']
+        _check(arm.get('terminal_date')==baseline.get('terminal_date')
+               and arm['signature']==baseline['signature'] and arm['openings']==baseline['openings']
                and arm['rows'].keys()==baseline['rows'].keys(),'Not the same opening conditions')
         for n,cid in enumerate(sorted(arm['rows'])):
             row=arm['rows'][cid]
@@ -188,7 +195,8 @@ def compare(arms):
         summary[name]=totals
     return dict(version=baseline['signature'][3],template=baseline.get('template','decade'),
                 months=120,empires=len(baseline['rows']),
-                first_settlement='2200.02.01',last_settlement='2210.01.01',terminal_save='2210.01.02',
+                first_settlement='2200.02.01',last_settlement='2210.01.01',
+                terminal_save=baseline.get('terminal_date','2210.01.02'),
                 paired_single_galaxy=True,causal_effect_proven=False,summary=summary,rows=rows)
 
 

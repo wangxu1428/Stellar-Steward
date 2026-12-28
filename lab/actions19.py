@@ -237,7 +237,8 @@ def check_campaign(path,plan,text,source,game):
     # Per-country save flags independently prove that the final gate and the
     # sampling identity persisted. They are not a receipt for a ship order.
     from .order_save16 import _block,_records
-    terminal=runner.local(path/'save games/lab/autosave_2210.01.02.sav')
+    terminal=runner.local(path/('monthly/autosave_2210.01.01.sav' if plan.get('monthly_capture')==1
+                                else 'save games/lab/autosave_2210.01.02.sav'))
     with zipfile.ZipFile(terminal) as archive:
         countries=_records(_block(archive.read('gamestate').decode('utf8').replace('\r',''),'country',0),1)
     finish={}
