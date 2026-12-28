@@ -127,7 +127,7 @@ class LabProgram(unittest.TestCase):
              patch.object(runner.Journal,'wait',feed):
             result=runner.execute(self.node,'steady',trial,tag='check',steward=dest)
         self.assertEqual(len(result['advisor']),2)
-        self.assertEqual(len(result['advisor'][1]['pages']),8)
+        self.assertEqual(len(result['advisor'][1]['pages']),9)
         self.assertNotIn('sstadv',program._events('check','steady','passive'))
         path=self.node/'profiles/check'
         (path/'logs/error.log').write_text('Invalid effect events/sstadv_events.txt')
@@ -276,6 +276,11 @@ class LabProgram(unittest.TestCase):
         self.assertEqual(result['late_buffered'],2)
         a=self.node/'profiles/alpha'
         self.assertEqual(audit.audit(a),result)
+        self.assertEqual(result['inactive_workshop_descriptors'],0)
+        descriptor=a/'mod/ugc_34.mod'
+        descriptor.write_text('name="unrelated"\nremote_file_id="34"\n')
+        self.assertEqual(audit.audit(a),result|dict(inactive_workshop_descriptors=1))
+        self.assertTrue(descriptor.exists())
         execute('beta')
         paired=audit.compare(a,self.node/'profiles/beta')
         self.assertEqual(paired['failed'],0)

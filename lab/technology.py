@@ -274,13 +274,16 @@ def _report(tag,date,spec,groups,flags,counts,events):
                 **groups)
 
 
-def parse_technology(text,tag,spec):
+def parse_technology(text,tag,spec,*,allow_partial=False):
     """Return discrete checkpoints usable by race_report(snapshot=record).
 
     'eligible' is only potential. Only has_tech_option populates 'offered'.
     'events' are increases observed since the previous checkpoint. Increases
     beyond the last checkpoint are kept separately, never credited backwards.
-    Missing masks are errors. A count discrepancy is evidence to investigate,
+    By default missing masks are errors. Only the explicit audit mode may
+    quarantine an interior checkpoint with one missing interior mask and
+    exact native source addresses. Never pass that row to race_report.
+    A count discrepancy is evidence to investigate,
     not permission to invent IDs, levels, hand timing or a completion rate.
     """
     _check(isinstance(text,str),'Expected decoded technology log')
@@ -289,6 +292,9 @@ def parse_technology(text,tag,spec):
     order=[('M',i,names) for i,names in _chunks(keys,_WIDTH)]
     order.extend(('F',i,part) for i,part in _chunks(list(_FLAGS),_WIDTH))
     order.extend(('N',i,part) for i,part in _chunks(list(_COUNTERS),4))
+    # The v1 event writes BEGIN on line 9, then one line per channel.
+    def sourced(n):
+        return bool(match[1] and header.strip().endswith(f'file: {_EVENT} line: {n}.'))
     series=[]
     pending=[]
     current=last=None
@@ -314,7 +320,17 @@ def parse_technology(text,tag,spec):
             if kind=='END':
                 _check(len(data)==1 and _date(data[0])==current and idx==len(order),
                        'Incomplete technology frame')
-                series.append(_report(tag,current,spec,groups,flags,counts,pending))
+                record=_report(tag,current,spec,groups,flags,counts,pending)
+                if gap is None:
+                    record['complete']=True
+                else:
+                    _check(addresses_ok and sourced(idx+10),'Misaligned partial technology frame')
+                    offset,missing=gap
+                    record['watched']=[name for name in keys if name not in missing]
+                    record=dict(date=current,complete=False,missing_mask_offset=offset,
+                                missing_ids=missing,partial_observations=record,
+                                warnings=['technology_checkpoint_quarantined'])
+                series.append(record)
                 pending=[]
                 current=None
                 continue
@@ -327,11 +343,20 @@ def parse_technology(text,tag,spec):
             _check(len(data)==3 and '|'.join(data[1:])==_fingerprint(spec)
                    and (not series or series[-1]['date']<stamp),'Duplicate or wrong technology frame')
             current,idx=stamp,0
+            gap=None
+            addresses_ok=sourced(9)
             groups,flags,counts={k:[] for k in _STATUS},[],{}
         else:
             _check(kind in ('M','F','N') and idx<len(order) and data,'Unknown technology field')
             code,offset,names=order[idx]
+            if (allow_partial and series and series[-1]['complete'] and gap is None and idx>0
+                    and kind==code=='M' and data[0]==str(offset+_WIDTH)
+                    and order[idx+1][0]=='M'):
+                gap=(offset,names)
+                idx+=1
+                code,offset,names=order[idx]
             _check(kind==code and data[0]==str(offset),'Unexpected technology channel')
+            addresses_ok=addresses_ok and sourced(idx+10)
             nums=data[1:]
             if kind=='M':
                 _check(len(nums)==len(_STATUS),'Incomplete technology masks')
@@ -345,6 +370,7 @@ def parse_technology(text,tag,spec):
                 counts.update(zip(names,map(_integer,nums)))
             idx+=1
     _check(current is None,'Truncated technology frame')
+    _check(not series or series[-1]['complete'],'Final technology checkpoint incomplete')
     if pending:
         _check(series,'Increases without a technology checkpoint')
         series[-1]['after_checkpoint']=pending

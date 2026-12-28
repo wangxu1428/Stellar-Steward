@@ -138,6 +138,35 @@ class Observation(unittest.TestCase):
                 self.assertRaises(tech.TechnologyError,self.parse,changed)
         self.assertEqual(self.parse(['unrelated line']),[])
 
+    def test_sourced_intermediate_mask_gap_is_quarantined(self):
+        # Native ref01 missed one interior ten-ID line. Keep both bookends,
+        # don't invent false bits, and never accept a shifted channel.
+        def native(date):
+            return [line.replace('line: 14.',f'line: {i}.')
+                    for i,line in enumerate(_frame(self.files,self.spec,date=date,
+                        offered=[self.spec['roster'][0],self.spec['roster'][11]]),9)]
+        a,b,d=map(native,('2234.1.1','2235.1.1','2236.1.1'))
+        partial=b[:2]+b[3:]
+        def inspect(lines):
+            return tech.parse_technology('\n'.join(lines),'run',self.spec,allow_partial=True)
+        self.assertRaises(tech.TechnologyError,self.parse,a+partial+d)
+        start,gap,end=inspect(a+partial+d)
+        self.assertTrue(start['complete'] and end['complete'])
+        self.assertFalse(gap['complete'])
+        self.assertEqual(gap['missing_ids'],self.spec['roster'][10:20])
+        self.assertEqual(gap['missing_mask_offset'],10)
+        self.assertNotIn('offered',gap)
+        observed=gap['partial_observations']
+        self.assertEqual(observed['offered'],[self.spec['roster'][0]])
+        self.assertTrue(set(gap['missing_ids']).isdisjoint(observed['watched']))
+        for bad in (partial+d,a+partial,a+b[:1]+b[2:]+d,a+b[:3]+b[4:]+d,
+                    a+b[:2]+b[4:]+d,a+b[:5]+b[6:]+d,a+partial[:2]+b[3:4]+partial[2:]+d,
+                    a+[x.replace('line: 12.','line: 11.') for x in partial]+d,
+                    a+[x.replace('|M|20|','|M|21|') for x in partial]+d,
+                    a+[x.replace('|1024.00','|0') for x in partial]+d):
+            with self.assertRaises(tech.TechnologyError):
+                inspect(bad)
+
     def test_roster_and_tag_guards(self):
         table=_table()
         table['bad value }']=table['null_void_beam']

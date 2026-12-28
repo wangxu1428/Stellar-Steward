@@ -10,8 +10,10 @@ witnesses. Neither increments ship casualties. A battle record names the
 losing and winning sides, not a unique battle or a roster of all participants.
 No link to a battle is inferred from a date or a country pair.
 
-Alternating frame fields keep consecutive identical losses distinct even
-when the logger collapses identical adjacent lines. No game variable is
+The native log can suppress a repeated line even across intervening lines
+on the same game day. Store unmatched fields in a sidecar on that day's
+complete record of the same hook. Never attribute those fields to the
+record itself or infer a number of further losses. No game variable is
 changed. seq is a parser ordinal within one complete run, not a ship ID.
 Use it only for replaying the same run from the beginning. A whole missing
 or duplicated raw frame is indistinguishable from a real difference in
@@ -20,6 +22,7 @@ losses. Counts cover observed callbacks, not retreats or unreported events.
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 import re
 
 from .attrition import _HEADER
@@ -149,10 +152,24 @@ def _date(raw):
     return f'{y:04d}.{m:02d}.{d:02d}'
 
 
+@lru_cache(maxsize=1)
+def _emitters():
+    """Map a v1 source line to its only possible hook, field and value."""
+    script=casualty_files('trace')['events/sstlab_casualty.txt']
+    table={}
+    for n,line in enumerate(script.splitlines(),1):
+        m=re.search(r'\[GetDate\]\|(\w+)\|(\w+)"',line)
+        if m:
+            if m[1]=='BEGIN':
+                kind=m[2]
+            table[n]=(kind,m[1],m[2])
+    return table
+
+
 def _validate(row):
-    if (not isinstance(row,dict) or set(row)!={'seq','date','kind',*_FIELDS}
+    if (not isinstance(row,dict) or set(row)-{'unpaired'}!={'seq','date','kind',*_FIELDS}
             or type(row['seq']) is not int or row['seq']<1
-            or any(not isinstance(v,str) for k,v in row.items() if k!='seq')
+            or any(not isinstance(v,str) for k,v in row.items() if k not in ('seq','unpaired'))
             or _date(row['date'])!=row['date']):
         raise CasualtyError('Invalid casualty record')
     kind,source=row['kind'],row['evidence']
@@ -177,6 +194,17 @@ def _validate(row):
         raise CasualtyError('Unexpected battle pair')
     if kind=='SHIP' and (row['victim']=='UNKNOWN' or (row['actor']=='UNKNOWN')!=(source=='UNKNOWN')):
         raise CasualtyError('Invalid ship attribution')
+    extras=row.get('unpaired',[])
+    if not isinstance(extras,list):
+        raise CasualtyError('Invalid unpaired fields')
+    sources=set()
+    for item in extras:
+        if (not isinstance(item,dict) or set(item)!={'source','key','value'}
+                or type(item['source']) is not int or item['source'] in sources
+                or _emitters().get(item['source'])!=(kind,item['key'],item['value'])
+                or item['key'].lower() not in _FIELDS[:-1]):
+            raise CasualtyError('Invalid unpaired field')
+        sources.add(item['source'])
 
 
 def parse_casualty(text: str, tag: str) -> list[dict]:
@@ -186,6 +214,8 @@ def parse_casualty(text: str, tag: str) -> list[dict]:
         raise CasualtyError('Decoded log text required')
     output=[]
     frame=None
+    complete={}
+    seen=set()
     for n,line in enumerate(text.lstrip('\ufeff').splitlines(),1):
         if 'SST_CASUALTY|' not in line:
             continue
@@ -200,19 +230,42 @@ def parse_casualty(text: str, tag: str) -> list[dict]:
         date=_date(stamp)
         if header[1] and _date(header[1])!=date:
             raise CasualtyError(f'Log date mismatch at line {n}')
+        origin=re.search(r'file: events/sstlab_casualty\.txt line: ([1-9][0-9]{0,5})\.$',head.strip())
+        source=int(origin[1]) if origin and header[1] else None
+        emission=_emitters().get(source)
         if key=='BEGIN':
             if frame is not None or value not in _KINDS or output and date<output[-1]['date']:
                 raise CasualtyError(f'Unexpected event at line {n}')
             frame=dict(seq=len(output)+1,date=date,kind=value)
-        elif frame is None or date!=frame['date']:
+            if not output or date!=output[-1]['date']:
+                seen.clear()
+                complete.clear()
+            verified=True
+        elif frame is None:
+            # Native 4.6.2 emitted each (date, script line) once in ref01.
+            # Only accept a new data field after a fully sourced same-day
+            # frame, never a dangling boundary, evidence or synthetic line.
+            if (not emission or emission[1:]!=(key,value) or key.lower() not in _FIELDS[:-1]
+                    or emission[0] not in complete or date!=output[-1]['date'] or source in seen):
+                raise CasualtyError(f'Missing or interrupted event at line {n}')
+            complete[emission[0]].setdefault('unpaired',[]).append(dict(source=source,key=key,value=value))
+            seen.add(source)
+            continue
+        elif date!=frame['date']:
             raise CasualtyError(f'Missing or interrupted event at line {n}')
-        elif key=='END':
+        verified=verified and emission==(frame['kind'],key,value) and source not in seen
+        seen.add(source)
+        if key=='END':
             if value!=frame['kind']:
                 raise CasualtyError(f'Conflicting event at line {n}')
             _validate(frame)
             output.append(frame)
+            if verified:
+                complete[frame['kind']]=frame
+            else:
+                complete.pop(frame['kind'],None)
             frame=None
-        else:
+        elif key!='BEGIN':
             pos=len(frame)-3
             if pos>=len(_FIELDS) or key!=_FIELDS[pos].upper():
                 raise CasualtyError(f'Missing or repeated field at line {n}')
@@ -231,6 +284,7 @@ def summarize_casualty(rows) -> dict:
     """
     seen={}
     ships,stations,battles={},{},{}
+    unpaired={}
     for row in rows:
         _validate(row)
         seq=row['seq']
@@ -241,6 +295,8 @@ def summarize_casualty(rows) -> dict:
         if seq!=len(seen)+1 or seen and row['date']<seen[len(seen)]['date']:
             raise CasualtyError('Missing or reversed replay ordinal')
         seen[seq]=dict(row)
+        for field in row.get('unpaired',()):
+            unpaired.setdefault(row['kind'],Counter())[field['key']]+=1
         pair=row['victim']+'_BY_'+row['actor']
         if row['kind']=='SHIP':
             bucket=ships.setdefault(pair,dict(observed=0,by_size=Counter(),by_class=Counter(),
@@ -258,5 +314,5 @@ def summarize_casualty(rows) -> dict:
         else:
             classes=row['victim_class']+'_BY_'+row['actor_class']
             battles.setdefault(pair,Counter())[classes]+=1
-    return dict(observations=len(seen),ship_losses=ships,starbase_events=stations,
+    return dict(observations=len(seen),unpaired_fields=unpaired,ship_losses=ships,starbase_events=stations,
                 battle_events=battles,coverage_verified=False,individual_battles_linked=False)

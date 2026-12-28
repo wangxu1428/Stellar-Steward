@@ -19,6 +19,45 @@ def _load(path):
     return json.loads(local(path).read_text('utf8'))
 
 
+def _check_inactive(path,expected):
+    """Verify one unambiguous top-level Steam ID. Never resolve archive/path."""
+    body=path.read_text(encoding='utf-8-sig')
+    _require('\0' not in body and body.lower().count('remote_file_id')==1,
+             'Missing or ambiguous Workshop ID')
+    depth=0
+    found=False
+    for line in body.split('\n'):
+        if 'remote_file_id' in line:
+            _require(depth==0 and re.fullmatch(r'[ \t]*remote_file_id[ \t]*=[ \t]*"'+expected+r'"[ \t]*',line),
+                     'Wrong Workshop descriptor ID')
+            found=True
+        # Steam descriptors use single-line quoted strings. Disallow stray
+        # quotes and unbalanced blocks rather than guessing at nested IDs.
+        raw=re.sub(r'"(?:[^"\\]|\\.)*"|#.*','',line)
+        _require('"' not in raw,'Malformed Workshop string')
+        for token in re.findall('[{}]',raw):
+            depth+=1 if token=='{' else -1
+            _require(depth>=0,'Malformed Workshop block')
+    _require(found and depth==0,'Malformed Workshop descriptor')
+
+
+def _verify_mods(profile,plan):
+    expected=program.load_list(plan['template'],plan['params']['controller']).encode('utf8')
+    _require(local(profile/'dlc_load.json').read_bytes()==expected,'Mod load list changed')
+    root=local(profile/'mod',directory=True)
+    checked=[]
+    inactive=0
+    for path in program._mod_files(root):
+        match=re.fullmatch(r'ugc_([1-9][0-9]{0,19})\.mod',path.name) if path.parent==root else None
+        if match and int(match[1])<2**64:
+            _check_inactive(path,match[1])
+            inactive+=1
+        else:
+            checked.append(path)
+    _require(program._hash_files(root,checked)==plan['profile_hash'],'Mod contents changed')
+    return inactive
+
+
 def _trace(text,plan,*,loss=None):
     tag=plan['run_id']
     expected=plan['checkpoint_dates']
@@ -153,7 +192,7 @@ def _evidence(profile):
              'Unexpected forecast rule')
     _require(receipt['plan_hash']==digest(profile/'plan.json') and
              receipt['commands_hash']==digest(profile/'commands_at_date.txt'),'Launch inputs changed')
-    _require(program.fingerprint(profile/'mod')==plan['profile_hash'],'Mod contents changed')
+    session['inactive_workshop_descriptors']=_verify_mods(profile,plan)
     info=inspect_save(local(profile/'save games/lab/seed.sav'))
     _require(info==plan['baseline_info'],'Unexpected baseline')
     start,stop=program.check_input(info,plan['template'],plan['params'])
@@ -191,9 +230,13 @@ def _evidence(profile):
         session['casualties']=summarize_casualty(observed)
     if 'technology' in plan:
         from .technology import parse_technology
-        census=parse_technology(text,plan['run_id'],plan['technology'])
+        census=parse_technology(text,plan['run_id'],plan['technology'],allow_partial=True)
         _require([r['date'] for r in census]==[r['date'] for r in stages],'Missing science checkpoint')
+        gaps=[dict(date=r['date'],offset=r['missing_mask_offset'],count=len(r['missing_ids']))
+              for r in census if not r['complete']]
         session['science']=dict(checkpoints=len(census),keys=len(plan['technology']['roster']),
+                                complete=not gaps,complete_checkpoints=len(census)-len(gaps),
+                                excluded_checkpoints=gaps,
                                 census_digest=plan['technology']['digest'],
                                 end_date=census[-1]['date'],end_known=len(census[-1]['researched']))
     if plan.get('civil')==1:
@@ -239,6 +282,7 @@ def audit(profile,*,fixtures=True):
     return dict(run_id=plan['run_id'],template=plan['template'],controller=plan['params']['controller'],
                 build=meta['build'],baseline=plan['params']['baseline'],random=plan['params']['random'],
                 profile_hash=plan['profile_hash'],log_hash=digest(profile/'logs/game.log'),kind='game',
+                inactive_workshop_descriptors=session['inactive_workshop_descriptors'],
                 seconds=session['elapsed'],seconds_to_open=session['markers'][1]['seconds'],
                 late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
                 error_lines=len(err.splitlines()),script_alerts=suspect,

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import stat
 
 from . import advisor, attrition, civil, crisis, doctrine, fleet, observer, parity, progress
 from .queueing import TEMPLATES
@@ -169,13 +170,40 @@ def _copy_steward(source,mods):
         shutil.copyfile(file,out)
     _write(mods/'stellar_steward.mod',(dest/'descriptor.mod').read_text('utf8')+'\npath="mod/stellar_steward"')
 
-def fingerprint(root:Path)->str:
+def load_list(template,controller):
+    mods=['mod/'+observer.MOD_KEY+'.mod']
+    if controller=='advisor':
+        mods.append('mod/stellar_steward.mod')
+    if template in ('smoke','contingency'):
+        mods.append('mod/'+crisis.MOD_KEY+'.mod')
+    return json.dumps(dict(disabled_dlcs=[],enabled_mods=mods))+'\n'
+
+
+def _mod_files(root):
+    # Check directory entries before descending. Never follow a reparse point.
+    st=root.lstat()
+    if getattr(st,'st_file_attributes',0)&stat.FILE_ATTRIBUTE_REPARSE_POINT or stat.S_ISLNK(st.st_mode):
+        raise ValueError('Linked mod content')
+    if stat.S_ISDIR(st.st_mode):
+        if root.name.endswith('.mod'):
+            raise ValueError('Descriptor must be a file')
+        for child in root.iterdir():
+            yield from _mod_files(child)
+    elif stat.S_ISREG(st.st_mode) and st.st_nlink==1:
+        yield root
+    else:
+        raise ValueError('Non-regular or linked mod content')
+
+
+def _hash_files(root,files):
     h=hashlib.sha256()
-    for f in sorted(root.rglob('*')):
-        if f.is_file():
-            h.update(f.relative_to(root).as_posix().encode()+b'\0')
-            h.update(hashlib.sha256(f.read_bytes()).digest())
+    for f in sorted(files):
+        h.update(f.relative_to(root).as_posix().encode()+b'\0')
+        h.update(hashlib.sha256(f.read_bytes()).digest())
     return h.hexdigest()
+
+def fingerprint(root:Path)->str:
+    return _hash_files(root,_mod_files(root))
 
 def _sprint_sources(game):
     # A private worker can have a read-only common directory junction. Pass
@@ -248,7 +276,6 @@ show_startup_game_info="Corona Borealis v4.6"
     _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller'],census=bool(extra)))
     _write(folder/'common/on_actions/sstlab_load.txt',
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
-    mods_on=['mod/'+observer.MOD_KEY+'.mod']
     policy={}
     if params['controller'] in ('reference','sprint_reference',*_ACTIVE):
         from work.ai_native14 import build_policy
@@ -265,11 +292,9 @@ show_startup_game_info="Corona Borealis v4.6"
             raise ValueError('Incomplete or unsafe advisor program')
         for fn,body in pages.items():
             _write(folder/fn,body)
-        mods_on.append('mod/stellar_steward.mod')
     if template in ('smoke','contingency'):
         crisis.build_crisis(mods,run_id=tag,smoke=template=='smoke')
-        mods_on.append('mod/'+crisis.MOD_KEY+'.mod')
-    _write(profile/'dlc_load.json',json.dumps(dict(disabled_dlcs=[],enabled_mods=mods_on)))
+    _write(profile/'dlc_load.json',load_list(template,params['controller']))
     commands,checkpoints=_schedule(start,stop,template,params['controller'])
     _write(profile/'commands_at_date.txt',commands)
     config={'template':template,'params':params,'run_id':tag,'start':start,'stop':stop,

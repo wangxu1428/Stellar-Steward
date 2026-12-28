@@ -20,6 +20,7 @@ FIELDS = {
     1001: 'hztry hzok hzrole hzbuild hzyard hzbill hzblock hzresource hzmonth',
     1101: 'cqphase cqfocus cqfit cqroom',
     1201: 'cvheld cvnew cvcontrolled cvlow cvtimers cvlive cvkind cvdiststate cvcrackstate',
+    1301: 'ardead arwhy arbio arslots arroom arlower arupper arprice ardays',
     701: 'jact plan_months end_alloys jpaid rtcount jfits',
     901: 'lgact mvpair bdcount rtcount',
     921: 'rtfirst drslots drsvalid drsprob drsmulti drswait',
@@ -201,7 +202,7 @@ def _build(events,effects,tag):
     found,scripts=_extract(events,effects)
     audit=_audit(scripts)
     digest=sha256((events+'\0'+effects).encode()).hexdigest()
-    spec=dict(version=1,pages=[i for i in FIELDS if i in found],missing=[i for i in FIELDS if i not in found],
+    spec=dict(version=2,pages=[i for i in FIELDS if i in found],missing=[i for i in FIELDS if i not in found],
               fields={},clears={},depth={},digest=digest)
     def log(row):
         return 'log = "'+prefix+row+'"'
@@ -236,11 +237,12 @@ def _build(events,effects,tag):
 
 
 def _schema(spec):
-    _require(isinstance(spec,dict) and spec.get('version')==1 and
+    _require(isinstance(spec,dict) and spec.get('version') in (1,2) and
              re.fullmatch('[a-f0-9]{64}',str(spec.get('digest'))),'Unknown advisor spec')
     pages=spec.get('pages')
-    _require(isinstance(pages,list) and pages==[i for i in FIELDS if i in pages] and
-             _REQUIRED<=set(pages) and spec.get('missing')==[i for i in FIELDS if i not in pages],
+    roster=[i for i in FIELDS if spec['version']==2 or i!=1301]
+    _require(isinstance(pages,list) and pages==[i for i in roster if i in pages] and
+             _REQUIRED<=set(pages) and spec.get('missing')==[i for i in roster if i not in pages],
              'Invalid page roster')
     expected={str(i):FIELDS[i].split() for i in pages}
     _require(spec.get('fields')==expected,'Invalid advisor fields')

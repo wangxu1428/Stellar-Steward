@@ -100,7 +100,52 @@ def parse(text):
     return c.parse_casualty(text,TAG)
 
 
+def sourced(text,kind='SHIP'):
+    """Replace synthetic test addresses with the emitting lines of the hook."""
+    active=None
+    lines={}
+    for num,line in enumerate(EVENTS.splitlines(),1):
+        match=re.search(r'\[GetDate\]\|(\w+\|\w+)"',line)
+        if match:
+            tail=match[1]
+            if tail.startswith('BEGIN|'):
+                active=tail.split('|')[1]
+            if active==kind:
+                lines.setdefault(tail,num)
+    return '\n'.join(line.replace('line: 7.',f'line: {lines[line.split("|",4)[-1]]}.')
+                     for line in text.splitlines())
+
+
 class CasualtyTests(unittest.TestCase):
+    def test_daily_log_suppression_preserves_unpaired_fields(self):
+        # Reduced from a transport loss followed by another attack on the
+        # same day. Only the new attacker size reached game.log.
+        first=sourced(loss(PLAYER,AI,one=hull(PLAYER,'transport','transport'),
+                           two=hull(AI,'destroyer')))
+        tail=sourced(loss(PLAYER,AI,two=hull(AI,'corvette'))).splitlines()[6]
+        station=sourced(fire('starbase_destroyed',hull(CRISIS,'starbase_ai','starbase'),
+                            fleet(PLAYER)),'STARBASE')
+        batch='\n'.join([first,station,tail])
+        rows=parse(batch)
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]['unpaired'][0]['value'],'corvette')
+        data=c.summarize_casualty(json.loads(json.dumps(rows+rows)))
+        self.assertEqual(data['unpaired_fields'],{'SHIP':{'ACTOR_SIZE':1}})
+        self.assertEqual(data['observations'],2)
+        self.assertEqual(data['ship_losses']['PLAYER_BY_AI']['direct_sources'],{'destroyer':1})
+        self.assertFalse(data['coverage_verified'])
+        for bad in (tail,station+'\n'+tail,batch+'\n'+tail,first+'\n'+first.splitlines()[6],
+                    batch.replace('ACTOR_SIZE|corvette','ACTOR_SIZE|destroyer'),
+                    first+'\n'+tail.replace('2250.6.2','2250.6.3'),
+                    first+'\n'+loss().splitlines()[6],
+                    batch+'\n'+first.splitlines()[-1],
+                    first+'\n'+sourced(loss(two=None)).splitlines()[7]):
+            with self.assertRaises(c.CasualtyError):
+                parse(bad)
+        rows[0]['unpaired'][0]['value']='wrong'
+        with self.assertRaises(c.CasualtyError):
+            c.summarize_casualty(rows)
+
     def test_read_only_anonymous(self):
         self.assertEqual(len(SCRIPT),3)
         self.assertEqual(HOOKS.count('ship_destroyed_victim'),1)
