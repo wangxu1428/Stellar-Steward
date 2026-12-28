@@ -80,7 +80,7 @@ def revised(path,device='cuda'):
                          int(((before[:,:-1]==grants[:3,1:])&active[:,1:]).sum())])
 
 
-def external(path,device='cuda'):
+def external(path,device='cuda',additional=None):
     """Reconcile both independent histories in full. No lookup of exceptional rows."""
     from .secondary56 import structure
     from .control56 import crosscheck
@@ -101,6 +101,10 @@ def external(path,device='cuda'):
     credit=tiers[block]+grants
     gross=raw.clone()
     gross[...,0]-=fee[block]
+    if additional is not None:
+        if additional.shape!=gross.shape or additional.dtype!=gross.dtype:
+            raise ValueError('unmatched event shape')
+        gross=gross+additional
     # Two temporal hypotheses. A reward booked before sales is clipped
     # by the opening limit. Keep both orders visible.
     early=torch.where(x[...,12:14]<0,scoped(credit,start,limit),credit)
