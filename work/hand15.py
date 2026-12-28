@@ -62,8 +62,10 @@ def hand15_base(i):
     cheap=0 if r['cost']<=0 or r['flags']&2 else max(0,12-int(r['cost']//1000))
     return 10+cheap+min(12,hand15_links[i]*2)+_HG[hand15_class(r['key'])][2]
 
-def hand15_steps():
+def hand15_steps(compare=False):
     steps=plan_prefs()
+    if compare:
+        steps.extend(group49_init())
     for role in _HG:
         var='hc'+role
         steps.append(mathv(var,0))
@@ -73,19 +75,20 @@ def hand15_steps():
             boost('sst_low_'+('consumer_goods' if role=='goods' else role)+' = yes',55)
         if role=='food':boost('country_uses_bio_ships = yes',10)
         if role in ('fleet','alloys'):
-            boost(p10mode(2),28)
             boost('is_at_war = yes',16)
-        if role=='research':boost(p10mode(1),30)
-        if role=='unity':boost(p10mode(3),30)
+        if role in PREFERENCE49:
+            mode=PREFERENCE49[role]
+            boost(p10mode(mode),BONUS49[mode])
     for s in 'pse':
         steps.extend(mathv('hc'+s+j,0) for j in ('count','id','score','alt','next','busy'))
     steps.extend([mathv('hcscore',0),mathv('hcid',0)])
-    def rank(area):
+    def rank(area,role):
         v='hc'+area[0]
         newtop=block([mathv(v+'alt','sst_'+v+'id'),mathv(v+'next','sst_'+v+'score'),
                       mathv(v+'id','sst_hcid'),mathv(v+'score','sst_hcscore')])
         alt=block([mathv(v+'alt','sst_hcid'),mathv(v+'next','sst_hcscore')])
-        return block([mathv(v+'count','sst_'+v+'count',('+',1)),
+        return block(([group49_record(area,role)] if compare else [])+
+                     [mathv(v+'count','sst_'+v+'count',('+',1)),
                       Cond(check('hcscore','>','sst_'+v+'score'),newtop,
                            Cond(check('hcscore','>','sst_'+v+'next'),alt))])
     for i,r in enumerate(tech12_rows):
@@ -95,7 +98,7 @@ def hand15_steps():
             return (Cond('country_uses_bio_ships = yes',fn(hand15_swaps[key]),fn(area))
                     if key in hand15_swaps else fn(area))
         evaluate=block([mathv('hcid',i+1),mathv('hcscore',hand15_base(i),('+','sst_hc'+hand15_class(key))),
-                        split(rank)])
+                        split(lambda a:rank(a,hand15_class(key)))])
         busy=split(lambda a:mathv('hc'+a[0]+'busy',1))
         # Do not use can_research_technology as a proxy for this hand.
         steps.append(Cond('has_tech_option = '+key,Cond('is_researching_technology = '+key,busy,
@@ -142,4 +145,5 @@ def hand15_init():
                         when=p10gt(prefix+'alt')+' '+p10eq(prefix+'score','sst_'+prefix+'next')),
                       B(1405+j,'sst_nav_'+str(1405+j),
                         when=p10gt(prefix+'alt')+' '+check(prefix+'score','>','sst_'+prefix+'next'))])+
-                  [home,B(602,'sst_nav_602'),B(701,'sst_joint_home'),close])
+                  [B(1408+j,L('sst_cf_compare','对比四种目标','Compare four goals')),
+                   home,B(602,'sst_nav_602'),B(701,'sst_joint_home'),close])

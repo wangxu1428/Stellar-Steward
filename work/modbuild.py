@@ -3,11 +3,11 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/joint15-player'
+stage=home/'tmp/joint16-player'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.15.0'
-name='群星 · 智能星球托管 | Stellar Steward'
+version='0.16.0'
+name='银河级人工智能 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
     f=root/rel
@@ -499,10 +499,11 @@ joint14_init()
 crisis14_init(1001,'sst_nav_1001')
 civil14_init(1001,'sst_nav_1001')
 arrival14_init(1101,'sst_nav_1101')
-for unit15 in ('hand15','campaign15'):
+for unit15 in ('hand15','campaign15','compare49'):
     exec(compile((home/(unit15+'.py')).read_text(encoding='utf8'),unit15+'.py','exec'))
 switch15_init()
 hand15_init()
+compare49_init()
 campaign15_init()
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))

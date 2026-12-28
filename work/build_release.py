@@ -1,6 +1,6 @@
 """Build a portable mod from a local, reviewed game version. Does not install, publish or touch a save."""
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 import sys,os,hashlib,json
 from versioncheck import check
 if not __debug__:raise SystemExit('Use Python without -O')
@@ -27,6 +27,8 @@ from arrival14_checks import verify_arrival14
 from hand15_checks import verify_hand15
 from campaign15_checks import verify_campaign15
 from switch15_checks import verify_switch15
+from compare49_checks import verify_compare49
+_compare49=verify_compare49()
 _joint15_checks=dict(hand=verify_hand15(),campaign=verify_campaign15(),permissions=verify_switch15())
 _joint14_checks=dict(depth=verify_program(root),guard=check_examples(),
                      reinforcement=verify_yard14(),staffing=verify_labor14(),
@@ -36,11 +38,11 @@ _joint14_checks=dict(depth=verify_program(root),guard=check_examples(),
 def digest(data):return hashlib.sha256(data).hexdigest()
 def package(out):
     out.mkdir(parents=True,exist_ok=True)
-    target=out/f'群星-智能星球托管-v{version}.zip'
+    target=out/f'银河级人工智能-Stellar-Steward-v{version}.zip'
     asset={f.relative_to(root.parent).as_posix():f.read_bytes() for f in sorted(root.rglob('*')) if f.is_file()}
     asset[modfile.name]=modfile.read_bytes()
     asset[root.name+'/玩家指南.md']=(home/'玩家指南.md').read_bytes()
-    assert len(asset)==42
+    assert len(asset)==43 and root.name+'/common/scripted_loc/sst_hand_comparison.txt' in asset
     for name,data in asset.items():
         assert name.startswith('stellar_steward') and '..' not in name
         assert not re.search(rb'(?i)(?:[a-z]:[/\\]|Users[/\\]|steamapps[/\\])',data),name
@@ -50,11 +52,12 @@ def package(out):
                 raise FileExistsError('Choose a clean output directory or bump the release version')
     else:
         with ZipFile(target,'x',compression=ZIP_DEFLATED,compresslevel=9) as z:
-            for name,data in asset.items():z.writestr(name,data)
+            for name,data in sorted(asset.items()):
+                z.writestr(ZipInfo(name),data,compress_type=ZIP_DEFLATED,compresslevel=9)
     with ZipFile(target) as z:
         assert z.testzip() is None and len(z.namelist())==len(asset)
         assert all(z.read(k)==v for k,v in asset.items())
-    info={'game':snapshot['game'],'monitored_inputs':len(snapshot['files']),'snapshot_constants':len(snapshot['values']),'release':version,'joint15':_joint15_checks,
+    info={'game':snapshot['game'],'monitored_inputs':len(snapshot['files']),'snapshot_constants':len(snapshot['values']),'release':version,'joint15':_joint15_checks,'compare49':_compare49,
         'package':target.name,'sha256':digest(target.read_bytes()),'entries':len(asset),'rank_cases':len(options12),
         'scenarios':len(matrix),'menu_simulations':N,'script_events':len(ev),'automation_rules':len(auto),'emergencies':len(exc),
         'blueprints':len(plans),'fleet_budgets':56,'reserve_cases':6,'single_tech_omissions':sum(len(p.req) for p in plans.values()),

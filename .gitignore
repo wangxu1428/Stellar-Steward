@@ -11,5 +11,9 @@
 !/lab/wdrsj44.mjs
 !/work/
 /work/*
+!/work/compare49.py
+!/work/compare49_checks.py
+!/work/stellar_tempo/
+!/work/training49/
 *.pyc
 __pycache__/
