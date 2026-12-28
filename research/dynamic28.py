@@ -20,6 +20,7 @@ class View(NamedTuple):
     target: np.ndarray
     learned: np.ndarray
     short: np.ndarray
+    pending: np.ndarray
     war: np.ndarray
     age: np.ndarray
     cards: np.ndarray
@@ -34,6 +35,7 @@ class State(NamedTuple):
     target: np.ndarray
     learned: np.ndarray
     short: np.ndarray
+    pending: np.ndarray
 
 
 def prepare(fit,n,seed,hard=False):
@@ -62,7 +64,7 @@ def prepare(fit,n,seed,hard=False):
     zero=np.zeros_like(a)
     reserve=a+240*forge+draw(300,3000)
     target=240*lab+draw(2400,8200)
-    return State(a,zero,forge,lab,reserve,target,zero,zero),Tape(menus,onset,duration,demand),times
+    return State(a,zero,forge,lab,reserve,target,zero,zero,zero),Tape(menus,onset,duration,demand),times
 
 
 def see(s,tape,i,t):
@@ -89,6 +91,26 @@ def advance(v,orders,months,tape):
     # One funded workforce tranche commissioned per window, after a 12-month delay.
     # New research takes effect next window. Its payoffs are scenario assumptions.
     t=240-v.left
+    if months < 1 or months > v.left:
+        raise ValueError("Invalid settlement interval")
+    if months < 12 or v.pending.any():
+        # Each pair of bits records one cohort due in 1..12 months (lab=1, forge=2).
+        # Apply employment at the boundary, after the last month of construction.
+        queue=v.pending | ((industry.astype(np.int64)+1)<<22)
+        a,r,short=v.alloy,v.research,v.short
+        forge,lab=v.forge,v.lab
+        for k in range(t,t+months):
+            active=(tape.onset<=k)&(k<tape.onset+tape.duration)
+            a=a+forge-active*tape.demand
+            short=short+np.maximum(-a,0)
+            a=np.maximum(a,0)
+            r=r+lab
+            forge=forge+3*((queue&3)==2)
+            lab=lab+4*((queue&3)==1)
+            queue=queue>>2
+        forge=forge+2*(card==4)+(card==8)+4*(card==16)
+        lab=lab+5*(card==1)+7*(card==2)
+        return State(a,r,forge,lab,v.reserve,v.target,v.learned|card,short,queue)
     begin=np.clip(tape.onset-t,0,months)
     end=np.clip(tape.onset+tape.duration-t,0,months)
     def stock(m):
@@ -100,7 +122,7 @@ def advance(v,orders,months,tape):
     r=v.research+months*v.lab+4*(1-industry)*max(0,months-12)
     forge=v.forge+industry*3+2*(card==4)+(card==8)+4*(card==16)
     lab=v.lab+4*(1-industry)+5*(card==1)+7*(card==2)
-    return State(a,r,forge,lab,v.reserve,v.target,v.learned|card,v.short+short)
+    return State(a,r,forge,lab,v.reserve,v.target,v.learned|card,v.short+short,v.pending)
 
 
 def gaps(v):
