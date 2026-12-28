@@ -14,6 +14,7 @@ else:
 
 OPTIONS={'selected','dedup','coalesce','division','thin','slab','short','prior','partition','compact'}
 OPTIONS.update(('precompute','specialize','hotcold','wide','lossless','fma','unroll'))
+OPTIONS.update(('cap','repair','inv2'))
 
 
 def source(options,selected=False):
@@ -57,6 +58,26 @@ def source(options,selected=False):
                 '(cash>=fmax(1.,maint*6.) ? 0. : 1.-cash/fmax(1.,maint*6.))')
     if selected:
         replace('unsigned a=ids[slot];','unsigned a=ids[slot]; if(ids[slot]<0 || ids[slot]>7) {out['+layout+']=__longlong_as_double(0xfff0000000000000ULL); return;}')
+    if 'cap' in options:
+        # A power-of-two bound leaves ample slack above 92 * capacity.
+        replace('fmin(stock/92.,capacity)',
+                '(stock>=capacity*128. ? capacity : fmin(stock/92.,capacity))')
+    if 'repair' in options:
+        # The multipliers are exact binary shifts for the bounded inventory.
+        replace('stock-=fixed*4.;','stock=__fma_rn(-4.,fixed,stock);')
+        replace('cash-=fixed*2.;','cash=__fma_rn(-2.,fixed,cash);')
+    if 'inv2' in options:
+        # Invariant divisor. Two residual corrections, with explicit rounding
+        # only here. Keep hardware division outside normal campaign magnitudes.
+        replace('double stock=alloy',
+                'const double d=1.+.08*dist*commit, r=__drcp_rn(d); double stock=alloy')
+        replace('double effective=','double num=')
+        replace('/(1.+.08*dist*commit);','''; double effective;
+        if (d>=1. && d<=2. && num>=0x1p-500 && num<=0x1p500) {
+            double q=num*r;
+            q=__fma_rn(__fma_rn(-q,d,num),r,q);
+            effective=__fma_rn(__fma_rn(-q,d,num),r,q);
+        } else effective=num/d;''')
     if 'specialize' in options and not selected:
         replace('extern "C" __global__ void campaign(', 'template<int action> __device__ __forceinline__ void act(')
         replace('unsigned a=blockIdx.y;', 'constexpr unsigned a=action;')
