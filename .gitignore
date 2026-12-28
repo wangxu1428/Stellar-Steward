@@ -8,6 +8,7 @@
 !/lab/
 /lab/*
 !/lab/*.py
+!/lab/wdrsj44.mjs
 !/work/
 /work/*
 *.pyc
