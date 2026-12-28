@@ -213,13 +213,19 @@ def _evidence(profile):
     loss=next((v['date'] for v in events if v['kind']=='END_LOSS'),None)
     _require(loss==session.get('loss'),'Loss marker not confirmed')
     frames,fleets,diffs,stages=_trace(text,plan,loss=loss)
-    if plan['template']=='orders':
+    if plan['template'] in ('orders','sensors'):
         from .orders16 import parse_orders
         errors=local(profile/'logs/error.log').read_text('utf8',errors='replace')
         _require(plan.get('orders')==1 and not re.search('sstord|sstlab_orders',errors,re.I),
                  'Order probe script error')
         daily=parse_orders(text,plan['run_id'],start=start,stop=stop)
         session['orders']=dict(days=len(daily),actions=sum(len(d['signals']) for d in daily))
+        if plan['template']=='sensors':
+            from .sensors17 import parse_sensors
+            _require(plan.get('sensors')==1 and not re.search('sstsense|sstlab_sensors',errors,re.I),
+                     'Economic probe script error')
+            samples=parse_sensors(text,plan['run_id'],start,stop)
+            session['orders']['sensor_frames']=len(samples)
     frozen=[json.loads(r) for r in local(profile/'forecasts.jsonl').read_text('utf8').splitlines()]
     _require(all(not row['prediction']['deltas'] for row in frozen),'Unexpected forecast overrides')
     _require(session['observations']==len(frames) and session['late']==sum(r['next_in_buffer'] for r in frozen),
@@ -229,6 +235,12 @@ def _evidence(profile):
               deps=dict(exe=receipt['build_hash'],version=plan['program_version'],rule=receipt['rule_hash']),
               time=receipt['opened'])
     predictions=[row['prediction'] for row in frozen]
+    if plan['template']=='panel':
+        from . import panel17,country17
+        _require(plan['panel']==country17.countries(profile/'save games/lab/seed.sav'),'Roster changed')
+        errors=local(profile/'logs/error.log').read_text('utf8',errors='replace')
+        _require(not re.search('sstpanel|sstlab_panel',errors,re.I),'Panel probe script error')
+        session['panel']=panel17.evaluate(text,plan,meta,frames,profile)
     if loss and frames[-1]['days_passed']<stop:
         _require(predictions[-1]==reconcile.freeze_prediction(frames[-1],run_id=plan['run_id']),
                  'Unsettled forecast changed')
@@ -308,6 +320,7 @@ def audit(profile,*,fixtures=True):
                 seconds=session['elapsed'],seconds_to_open=session['markers'][1]['seconds'],
                 late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
                 orders=session.get('orders'),
+                panel=session.get('panel'),
                 error_lines=len(err.splitlines()),script_alerts=suspect,
                 advisor=session['advisor'],closure=session.get('closure'),exit_code=session.get('exit_code'),
                 civil=session.get('civil'),

@@ -189,6 +189,10 @@ class Journal:
         self.ended_at=None
         self.file=profile/'forecasts.jsonl'
         self.file.touch(exist_ok=False)
+        self.panel=None
+        if 'panel_rule' in plan:
+            from .panel17 import LivePanel
+            self.panel=LivePanel(profile,plan)
 
     def read(self):
         log=self.profile/'logs/game.log'
@@ -204,6 +208,8 @@ class Journal:
         self.offset+=len(raw)
         tag=self.plan['run_id']
         lines=raw.decode('utf8','replace').splitlines()
+        if self.panel is not None:
+            self.panel.consume(lines)
         remaining=sum('SSTOBS|' in x and '|BEGIN|' in x for x in lines)
         for line in lines:
             if 'SST_ATTRITION|' in line and '|END_LOSS|' in line:

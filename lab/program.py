@@ -62,7 +62,7 @@ def check_job(template,params):
         raise ValueError('Unsupported controller or random stream')
     if template=='smoke' and (params['controller']!='passive' or params['months']>12):
         raise ValueError('Smoke is a short passive test')
-    if template=='orders' and (params['months']>12 or params['controller'] not in ('native','passive')):
+    if template in ('orders','sensors','panel') and (params['months']>12 or params['controller'] not in ('native','passive')):
         raise ValueError('Daily order trace requires a passive or native run of at most one year')
     if template=='contingency' and params['months']<=600:
         raise ValueError('Allow post-trigger observation after month 600')
@@ -93,7 +93,7 @@ def _schedule(start,stop,template,controller):
     """Don't run fast_forward *inside* a date callback: it can reenter it."""
     opening = date(start)
     rows=[f'{opening} = "event sstlab.2"']
-    if template=='orders':
+    if template in ('orders','sensors'):
         rows.extend(f'{date(t)} = "event sstord.1"' for t in range(start,stop+1))
     if controller not in ('passive','advisor'):
         rows.extend((f'{opening} = "human_ai"', f'{opening} = "ai_ignore_was_human"'))
@@ -265,9 +265,18 @@ show_startup_game_info="Corona Borealis v4.6"
     files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
            attrition.attrition_files(tag)|civil.civil_files(tag))
     extra={}
-    if template=='orders':
+    if template in ('orders','sensors'):
         from .orders16 import order_files
         capture=order_files(tag)
+        if template=='sensors':
+            from .sensors17 import sensor_files
+            path='events/sstlab_orders.txt'
+            key='immediate = {'
+            if key not in capture[path]:
+                raise ValueError('Missing order entry point')
+            capture[path]=capture[path].replace(key,key+' country_event = { id = sstsense.1 }',1)
+            capture.update(sensor_files(tag,start,stop))
+            extra['sensors']=1
         if files.keys() & capture.keys():
             raise ValueError('Overlapping order trace files')
         files.update(capture)
@@ -283,9 +292,20 @@ show_startup_game_info="Corona Borealis v4.6"
         files.update(science)
         files.update(casualties)
         extra=dict(technology=table,casualties=1)
+    panel_entry=''
+    if template=='panel':
+        from .panel17 import compile_panel
+        from . import drift17
+        from .runner import digest
+        extra['panel_rule']=digest(drift17.__file__)
+        probes,panel_entry,extra['panel']=compile_panel(tag,target)
+        files.update(probes)
     for fn,body in files.items():
         _write(folder/fn,body)
-    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller'],census='technology' in extra))
+    events=_events(tag,template,params['controller'],census='technology' in extra)
+    if panel_entry:
+        events=events.replace('country_event = { id = sstobs.1 }',panel_entry+'\ncountry_event = { id = sstobs.1 }',1)
+    _write(folder/'events/sstlab_events.txt',events)
     _write(folder/'common/on_actions/sstlab_load.txt',
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
     policy={}
