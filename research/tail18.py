@@ -12,16 +12,23 @@ else:
     import warstress18 as war
 
 
-def simulate(xp,x,draws,rng):
+def simulate(xp,x,draws,rng,fused=False):
     size=(len(x)*draws,1)
     shocks=tuple(rng.uniform(a,b,size) for a,b in
                  ((.73,1.31),(.68,1.42),(.70,1.16)))
-    score=war.simulate(xp,xp.repeat(x,draws,axis=0),shocks)['utility']
+    if fused:
+        if __package__:
+            from . import fused18
+        else:
+            import fused18
+        score=fused18.utility(xp,x,shocks,draws)
+    else:
+        score=war.simulate(xp,xp.repeat(x,draws,axis=0),shocks)['utility']
     scores=score.reshape(len(x),draws,8)
     return scores.mean(1),xp.sort(scores,axis=1)[:,:max(1,draws//10),:].mean(1)
 
 
-def run(xp,count=65536,batch=1024,draws=128,seed=18765):
+def run(xp,count=65536,batch=1024,draws=128,seed=18765,fused=False):
     if not 1<=batch<=count or count%batch or draws<10:
         raise ValueError('Incomplete batch or too few shocks')
     train,test=(xp.random.RandomState(seed+i) for i in (1,2))
@@ -29,12 +36,15 @@ def run(xp,count=65536,batch=1024,draws=128,seed=18765):
     total=xp.zeros((3,3),dtype=xp.float64)
     start=time.monotonic()
     ix=xp.arange(batch)[:,None]
+    # The same three fixed priors are shared by every opening. Keep the
+    # result on device and avoid re-running Python loops for every slice.
+    prior=war.plan(xp,x) if fused else None
     for i in range(0,count,batch):
         opening=x[i:i+batch]
-        ordinary=war.plan(xp,opening)
-        mean,tail=simulate(xp,opening,draws,train)
+        ordinary=prior[i:i+batch] if fused else war.plan(xp,opening)
+        mean,tail=simulate(xp,opening,draws,train,fused)
         picks=xp.stack((ordinary,mean.argmax(1),tail.argmax(1)),axis=1)
-        actual,low=simulate(xp,opening,draws,test)
+        actual,low=simulate(xp,opening,draws,test,fused)
         total+=xp.stack((actual[ix,picks].sum(0),low[ix,picks].sum(0),
                          (picks!=ordinary[:,None]).sum(0)),axis=1)
     if not xp.isfinite(total).all():
@@ -47,4 +57,7 @@ def run(xp,count=65536,batch=1024,draws=128,seed=18765):
 
 if __name__=='__main__':
     import cupy as cp
-    print(json.dumps(run(cp),allow_nan=False))
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--fused',action='store_true')
+    print(json.dumps(run(cp,fused=parser.parse_args().fused),allow_nan=False))
