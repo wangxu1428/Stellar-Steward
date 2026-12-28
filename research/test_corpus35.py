@@ -201,6 +201,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(found, {"train","dev","blind"})
 
     def test_cache_validation(self):
+        from research.evidence36 import attach
         movie(self.path)
         self.prepare()
         root = self.media/"abcdefghijk.frames"
@@ -211,7 +212,19 @@ class Pipeline(unittest.TestCase):
             (root/f"{ms}.png").write_bytes(data)
         meta = root/"index.json"
         meta.write_text(c.dump(index))
-        self.assertEqual(self.run_batch()["frames"], 2)
+        result = self.run_batch()
+        self.assertEqual(result["frames"], 2)
+        data = dict(game="G1",step="S01",frames=[("local",199,"2200.02.30")],
+                    facts={"phase":"before"})
+        def record(*rows):
+            return attach(self.store,result["snapshot"],{"local":self.media},rows)
+        with self.assertRaisesRegex(ValueError, "missing frame"):
+            record(data,dict(data, frames=[("local",198,None)]))
+        self.assertEqual(record(data),1)
+        self.assertEqual(record(data),0)
+        db=sqlite3.connect(self.store/"corpus.sqlite")
+        self.addCleanup(db.close)
+        self.assertEqual(db.execute("SELECT count(*) FROM examples").fetchone()[0],0)
         index["frames"]["199"]["pts"] += 1
         meta.write_text(c.dump(index))
         with self.assertRaisesRegex(ValueError, "cached evidence"):
