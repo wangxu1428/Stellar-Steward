@@ -3,6 +3,18 @@ from . import panel17
 
 
 class Mirror(unittest.TestCase):
+    def test_checkpoint_loss_does_not_cross_read_boundaries(self):
+        rows=['SST_PROGRESS|x|BEGIN|2210.01.01','SST_PROGRESS|x|counter|12',
+              'SST_PROGRESS|x|END|2210.01.01','SSTOBS|1|x|pulse|END']
+        pairs=[q for r in rows for q in (r,r.replace('SST','R25'))]
+        for drop in range(len(pairs)):
+            reader=panel17.Checkpoints()
+            known=[x for i,r in enumerate(pairs) if i!=drop for x in reader.merge([r])]
+            self.assertEqual(known,rows)
+        body='log = "SST_PROGRESS|x|counter|12"'
+        self.assertEqual(panel17.protect(body),body+' '+body.replace('SST','R25'))
+        self.assertEqual(panel17.protect('log = "SSTROW|x"'),'log = "SSTROW|x"')
+
     def test_action_stream(self):
         from .invest25 import readings
         plan={'action_mirror':1}

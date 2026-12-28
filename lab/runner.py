@@ -190,6 +190,8 @@ class Journal:
         self.file=profile/'forecasts.jsonl'
         self.file.touch(exist_ok=False)
         self.panel=None
+        from .panel17 import Checkpoints
+        self.checkpoints=Checkpoints() if plan.get('checkpoint_mirror')==1 else None
         if 'panel_rule' in plan:
             from .panel17 import LivePanel
             self.panel=LivePanel(profile,plan)
@@ -208,6 +210,8 @@ class Journal:
         self.offset+=len(raw)
         tag=self.plan['run_id']
         lines=raw.decode('utf8','replace').splitlines()
+        if self.checkpoints:
+            lines=list(self.checkpoints.merge(lines))
         if self.panel is not None:
             self.panel.consume(lines)
         remaining=sum('SSTOBS|' in x and '|BEGIN|' in x for x in lines)

@@ -208,6 +208,9 @@ def _evidence(profile):
     _require(session['complete'] and (session.get('loss') or session['last']==program.date(stop)),'Incomplete session')
     _require(local(profile/'logs/system.log').stat().st_size>0,'No isolated system log')
     text=local(profile/'logs/game.log').read_text('utf8',errors='replace')
+    if plan.get('checkpoint_mirror')==1:
+        from .panel17 import Checkpoints
+        text='\n'.join(Checkpoints().merge(text.splitlines()))
     _require(re.findall(r'Game Version: [^\n]*?v([0-9.]+)',text)==[program.VERSION],'Game build not established')
     events=attrition.parse_attrition(text,plan['run_id'])
     _require(all(start<=program.day(v['date'])<=stop for v in events),'Out-of-window attrition')

@@ -12,6 +12,37 @@ def mirror(body):
                   lambda m:m[0]+' '+m[0].replace('SSTROW|','SSTALT|'),body)
 
 
+_CHANNELS=r'(?:_PROGRESS|_FLEET|_PARITY|_CIVIL|OBS)\|'
+_TELEMETRY=re.compile(r'(SST|R25)('+_CHANNELS+r'.*)$')
+
+
+def protect(body):
+    return re.sub(r'log = "SST'+_CHANNELS+r'[^"]+"',
+                  lambda m:m[0]+' '+m[0].replace('"SST','"R25'),body)
+
+
+class Checkpoints:
+    """Deduplicate adjacent primaries and their second in-event readings."""
+    def __init__(self):
+        self.previous=None
+        self.recovered=0
+
+    def merge(self,lines):
+        for line in lines:
+            found=_TELEMETRY.search(line)
+            if not found:
+                yield line
+                continue
+            if found[1]=='SST':
+                self.previous=found[2]
+                yield line
+                continue
+            primary,self.previous=self.previous,None
+            if primary!=found[2]:
+                self.recovered+=1
+                yield line[:found.start()]+'SST'+found[2]
+
+
 class Copies:
     def __init__(self):
         self.pending=None

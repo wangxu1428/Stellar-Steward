@@ -271,8 +271,10 @@ show_startup_game_info="Corona Borealis v4.6"
     folder=observer.build_observer(mods,run_id=tag)
     # Only the unique human at load may emit the series. No global AI sweeps.
     file=folder/'events/sstobs_events.txt'
-    file.write_text(file.read_text('utf8').replace('is_ai = no','has_country_flag = sstlab_observed'),
-                    encoding='utf8',newline='\n')
+    from .panel17 import protect
+    redundancy=template=='campaign' and params['months']==240
+    observer_body=file.read_text('utf8').replace('is_ai = no','has_country_flag = sstlab_observed')
+    file.write_text(protect(observer_body) if redundancy else observer_body,encoding='utf8',newline='\n')
     files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
            attrition.attrition_files(tag)|civil.civil_files(tag))
     extra={}
@@ -327,6 +329,9 @@ show_startup_game_info="Corona Borealis v4.6"
                 from . import fleets24
                 files.update(fleets24.hooks())
                 extra['monthly_capture']=1
+    if redundancy:
+        extra['checkpoint_mirror']=1
+        files={k:protect(v) for k,v in files.items()}
     for fn,body in files.items():
         _write(folder/fn,body)
     events=_events(tag,template,params['controller'],census='technology' in extra)
@@ -354,7 +359,7 @@ show_startup_game_info="Corona Borealis v4.6"
         events=events.replace(marker,marker+'\n'+action)
     if panel_entry:
         events=events.replace('country_event = { id = sstobs.1 }',panel_entry+'\ncountry_event = { id = sstobs.1 }',1)
-    _write(folder/'events/sstlab_events.txt',events)
+    _write(folder/'events/sstlab_events.txt',protect(events) if redundancy else events)
     _write(folder/'common/on_actions/sstlab_load.txt',
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
     policy={}
