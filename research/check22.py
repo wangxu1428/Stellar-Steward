@@ -1,5 +1,7 @@
 """L4, full NumPy and full/incremental CuPy parity on synthetic portfolios."""
-import numpy as np, json, time
+import json
+import time
+import numpy as np
 if __package__:
     from . import linked22 as link
 else:
@@ -20,28 +22,37 @@ def verify(cp, n=4096):
     original=link.Planner().full(raw)
     for k,y in cache._state.items():np.testing.assert_array_equal(cp.asnumpy(y),original[k])
     report={}
-    for case,keys,count in [('none',(),0),('alloy',('buy','sell'),n),('supply',('stock','net'),410),('labor',('jobs','sites'),410),('global_war',('demand','target'),n),('war',('demand','target'),410),('yard',('yard',),410),('dense',tuple(raw),n)]:
-     other=dict(x)
-     for name in keys:
-        val=other[name].copy()
-        if case=='alloy':val[:count,3]+=1000
-        else:val[:count]=cp.roll(val,1,axis=0)[:count]
-        other[name]=val
-     times={'full':[],'delta':[]}
-     for i in range(10):
-        proposal=other if i%2==0 else x
-        for fn in list(times)[::1 if i%2==0 else -1]:
-            sync()
-            start=time.perf_counter()
-            if fn=='full':a=p.full(proposal)
-            else:cnt=cache.update(ids,proposal)
-            sync()
-            if i>=2:times[fn].append(time.perf_counter()-start)
-        if not cp.stack([cp.array_equal(a[k],cache._state[k]) for k in a]).all():raise ArithmeticError(case)
-        if i==0:
-            host=link.Planner().full({k:cp.asnumpy(v) for k,v in proposal.items()})
-            for key,v in a.items():np.testing.assert_array_equal(cp.asnumpy(v),host[key])
-     report[case]=dict(med=[median(v) for v in times.values()],hits=cnt,times=times,mode=cache.mode)
+    for case,keys,count in [
+        ('none',(),0),
+        ('alloy',('buy','sell'),n),
+        ('supply',('stock','net'),410),
+        ('labor',('jobs','sites'),410),
+        ('global_war',('demand','target'),n),
+        ('war',('demand','target'),410),
+        ('yard',('yard',),410),
+        ('dense',tuple(raw),n)
+    ]:
+        other=dict(x)
+        for name in keys:
+            val=other[name].copy()
+            if case=='alloy':val[:count,3]+=1000
+            else:val[:count]=cp.roll(val,1,axis=0)[:count]
+            other[name]=val
+        times={'full':[],'delta':[]}
+        for i in range(10):
+            proposal=other if i%2==0 else x
+            for fn in list(times)[::1 if i%2==0 else -1]:
+                sync()
+                start=time.perf_counter()
+                if fn=='full':a=p.full(proposal)
+                else:cnt=cache.update(ids,proposal)
+                sync()
+                if i>=2:times[fn].append(time.perf_counter()-start)
+            if not cp.stack([cp.array_equal(a[k],cache._state[k]) for k in a]).all():raise ArithmeticError(case)
+            if i==0:
+                host=link.Planner().full({k:cp.asnumpy(v) for k,v in proposal.items()})
+                for key,v in a.items():np.testing.assert_array_equal(cp.asnumpy(v),host[key])
+        report[case]=dict(med=[median(v) for v in times.values()],hits=cnt,times=times,mode=cache.mode)
     return dict(device=cp.cuda.runtime.getDeviceProperties(0)['name'].decode(),pool=cp.get_default_memory_pool().total_bytes(),n=n,report=report)
 
 
