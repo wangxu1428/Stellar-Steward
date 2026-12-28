@@ -45,9 +45,12 @@ def validate(data,policy):
         raise ValueError('Scenario out of range')
 
 
-def simulate(data,months=240,policy=2,trace=None):
+def simulate(data,months=240,policy=2,trace=None,*,plans=None):
     """0 preserves the opening workforce. 1 fills local jobs. 2 uses the frontier."""
     validate(data,policy)
+    if plans is not None and (months!=240 or policy!=2 or plans.shape!=(data.shape[1],)
+                              or plans.dtype.kind!='i' or plans.min()<0 or plans.max()>255):
+        raise ValueError('Expected four two-bit orders')
     menu=table(months)
     m,e,c,a,p,v,mi,ei,ci,base,size,war,duration,ai=data.copy()
     out=np.zeros((len(OUTPUTS),len(m)),np.int32)
@@ -63,13 +66,20 @@ def simulate(data,months=240,policy=2,trace=None):
         pending[done]=-1
         construction[done]=0
         mode=(w|(a<100)).astype(np.int32)
+        capex=policy==2
+        if plans is not None:
+            # Synthetic curriculum. One new tranche every two years.
+            p+=int(t>0 and t%24==0)
+            choice=(plans>>(2*(t//60)))&3
+            mode=np.where(choice==1,1,np.where(choice==2,0,mode))
+            capex=choice!=3
         eligible=(p>0)&(pending<0)&(policy>0)
         order=np.full_like(m,-1)
         for k in range(len(OPTIONS)):
             code=menu[t,mode,k]
             r,act=code//3,code%3
             slot=1<<(r*2+act)
-            ok=eligible&(code>=0)&((act==0)|(policy==2))
+            ok=eligible&(code>=0)&((act==0)|capex)
             ok &= ((r!=0)|(ci>=2*(jobs[0]+1)))&((r!=1)|(mi+5*jobs[2]>=6*(jobs[1]+1)))
             ok &= np.where(act==2,(m>=600)&(ei+5*jobs[3]>=2*(built+1)),(v&slot)!=0)
             ok &= (act!=1)|(e>=250)
@@ -132,14 +142,20 @@ extern "C" __global__ void rollout(const int* x, const int* menu, int* out,
         pending=-1; construction=0;
     }
     int order=-1;
+    int style=0;
+    if(policy==3){
+        p+=(t>0 && t%24==0);
+        style=(X(14)>>(2*(t/60)))&3;
+    }
     if(p>0 && pending<0 && policy>0){
-       int offset=(t*2+(w||a<100))*10;
+       int regime=style==1?1:(style==2?0:(w||a<100));
+       int offset=(t*2+regime)*10;
        #pragma unroll
        for(int k=0;k<10;k++){
           int code=menu[offset+k];
           if(code<0) break;
           int r=code/3,act=code%3;
-          if(act && policy!=2) continue;
+          if(act && (policy==1 || style==3)) continue;
           if((r==0 && ci<2*(lab+1))||(r==1 && mi+5*mine<6*(forge+1))) continue;
           if(act==2 ? (m<600 || ei+5*power<2*(built+1)) : !(v&(1<<(r*2+act)))) continue;
           if(act==1 && e<250) continue;
