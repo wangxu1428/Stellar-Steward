@@ -103,6 +103,9 @@ def campaign_files(game,decisions,months=120):
     budget=budget.replace('has_country_flag = '+FLAG,
                           'has_country_flag = sst19_war has_country_flag = sst19_managed')
     files=staff19.automation_files()
+    if months==240:
+        from . import invest25
+        files.update(invest25.files(game))
     files['common/ai_budget/zz_sst19_budget.txt']=budget
     values=[]
     for r in ('minerals','energy','food','consumer_goods'):
@@ -124,13 +127,14 @@ def campaign_files(game,decisions,months=120):
             set_country_flag = sst19_managed
             country_event = {{ id = {event} }}
         }}''')
+        investment=('\n                '+invest25.pulse(key)) if months==240 else ''
         events.append(f'''country_event = {{
             id = {event}
             is_triggered_only = yes
             hide_window = yes
             trigger = {{ {gate} has_country_flag = sst19_managed days_passed < {months*30} }}
             immediate = {{
-                {_monthly(key,decision)}
+                {_monthly(key,decision)}{investment}
             }}
         }}''')
         pulse.append(event)
@@ -191,6 +195,12 @@ def summarize(text,plan):
             modes[key][mode]+=1
     _require(all(list(schedule)==calendar for schedule in timeline.values()),'incomplete monthly decisions')
     staff=staff19.summarize(text,timeline)
+    investments={}
+    if stop==7200:
+        from .invest25 import receipts
+        investments=receipts(text,timeline)
+    else:
+        _require('SSTINV25|' not in text,'unexpected investment')
     stats={}
     for key,row in roster.items():
         modes_here=modes[key]
@@ -205,6 +215,8 @@ def summarize(text,plan):
             focus_switches=sum(a!=b for a,b in zip(focuses,focuses[1:])),
             budget_flag_months=modes_here['war']+modes_here['mobilize'],
             **staff.get(key,dict(pulses=0,reevaluations=0,changed=0,free_jobs_delta=0,idle_delta=0)))
+    for key,months in investments.items():
+        stats[roster[key]['country_id']]['recommendations']=dict(Counter(r[0] for r in months.values()))
     return stats
 
 
@@ -234,7 +246,7 @@ def check_campaign(path,plan,text,source,game):
     for name,body in expected.items():
         _require(runner.local(folder/name).read_text('utf8')==body.rstrip()+'\n','changed '+name)
     errors=runner.local(path/'logs/error.log').read_text('utf8',errors='replace')
-    _require(not re.search(r'(?i)sst(?:job19|19_|trace|manage|_trace19|_manage19|econ)|zz_sst19',errors),
+    _require(not re.search(r'(?i)sst(?:25|inv25|job19|19_|trace|manage|_trace19|_manage19|econ)|zz_sst19',errors),
              'controller script error')
     stats=summarize(text,plan)
     # Per-country save flags independently prove that the final gate and the
