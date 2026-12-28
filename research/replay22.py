@@ -9,6 +9,7 @@ import numpy as np
 from lab import lanes21, panel17, staffing18, runway18
 from . import linked22 as l
 from .propagate22 import Board
+from .month23 import Monthly
 
 
 def readings(frame):
@@ -193,9 +194,9 @@ def benchmark(profiles):
         for _,group in sorted((m,g) for (a,m),g in monthly.items() if a==arm):
             who,frame=pack(sorted(group))
             if cache is None:
-                cache=l.Cache(p,who,frame)
+                cache=Monthly(p,who,frame)
             else:
-                cache.update(who,frame)
+                cache.settle(who,frame)
             transitions[cache.mode]+=1
             check(cache._state,p.full(frame))
     oi,ox=pack(opening)
