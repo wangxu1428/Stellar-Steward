@@ -14,7 +14,7 @@ for spec_id in ['penal','resort','slave','wilderness']:
             player='has_building_construction = no'
             if names[0]=='col_wilderness_forge':player+=' owner = { sst_forge_input = no }'
         else:player='sst_construction = yes'
-        selector_gate='exists = owner '+assertion+' OR = { sst_managed = no AND = { '+player+' } }'
+        selector_gate='exists = owner '+switch15_gate(spec_id)+assertion+' OR = { sst_managed = no AND = { '+player+' } }'
         d=bracket(item,'prio_districts').split()
         z=bracket(item,'prio_zones').split()
         choices=re.findall(r'building\s*=\s*(building_\w+)',bracket(item,'buildings'))

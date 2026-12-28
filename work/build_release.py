@@ -24,6 +24,10 @@ from joint14_checks import verify_joint14
 from hzpages14_checks import verify_hzpages14
 from civil14_checks import verify_civil14
 from arrival14_checks import verify_arrival14
+from hand15_checks import verify_hand15
+from campaign15_checks import verify_campaign15
+from switch15_checks import verify_switch15
+_joint15_checks=dict(hand=verify_hand15(),campaign=verify_campaign15(),permissions=verify_switch15())
 _joint14_checks=dict(depth=verify_program(root),guard=check_examples(),
                      reinforcement=verify_yard14(),staffing=verify_labor14(),
                      settlement=verify_flow14(),contingency=verify_crisis14(),
@@ -50,7 +54,7 @@ def package(out):
     with ZipFile(target) as z:
         assert z.testzip() is None and len(z.namelist())==len(asset)
         assert all(z.read(k)==v for k,v in asset.items())
-    info={'game':snapshot['game'],'monitored_inputs':len(snapshot['files']),'snapshot_constants':len(snapshot['values']),'release':version,
+    info={'game':snapshot['game'],'monitored_inputs':len(snapshot['files']),'snapshot_constants':len(snapshot['values']),'release':version,'joint15':_joint15_checks,
         'package':target.name,'sha256':digest(target.read_bytes()),'entries':len(asset),'rank_cases':len(options12),
         'scenarios':len(matrix),'menu_simulations':N,'script_events':len(ev),'automation_rules':len(auto),'emergencies':len(exc),
         'blueprints':len(plans),'fleet_budgets':56,'reserve_cases':6,'single_tech_omissions':sum(len(p.req) for p in plans.values()),

@@ -2,7 +2,7 @@
 L('sst_plan_home','理论产能与其他参谋','Potential capacity and other reports')
 L('edict_sst_plan','智能托管 · 下一步做什么？','Stellar Steward · Next move')
 L('edict_sst_plan_desc','先保供应，再比较军备、科研、法令和巨构。按当前局势重算。','Check supplies, then compare military, research, policies and investments.')
-L('sst_plan_tip','免费推演。仅保存自选的目标和期限。交易与执行由你确认。','Free projection. Saves preferences only. All trades and actions are manual.')
+L('sst_plan_tip','免费推演。玩家选择方向，托管按授权执行。交易由你确认。','Free projection. You set goals and permissions. Confirm trades yourself.')
 emit('common/edicts/sst_plan.txt','''sst_plan = {
     length = 1
     icon = "GFX_edict_type_policy"
@@ -223,7 +223,7 @@ for j,(z,e,d,zc,ec) in enumerate(p10moves[1:],1):
         p10desc.append((gate,zh+'\\n\\n推演 [Root.sst_plan_months] 月　月单约 [Root.sst_pspending] 贸易额\\n先保供，再按目标比较。备选单独核算，执行后重算。',
                         en+'\\n\\n[Root.sst_plan_months] months   Orders ~[Root.sst_pspending] trade/mo\\nSupply first. Choose one option, then refresh.'))
 cpage(601,'理论产能 · 假定岗位全部到位','Potential at full staffing',p10desc,choose_plan(),[B(701,'sst_joint_home')]+p10opt+[nav(611,'前期连败，撑得住吗？','Early loss stress test'),p10mix,p10compare,p10links,p10set,close])
-opt602=[]
+opt602=[B(1501,'sst_nav_1501'),B(1401,'sst_nav_1401'),B(1601,'sst_nav_1601')]
 for a,(zh,en) in enumerate([('均衡','Balanced'),('科研','Research'),('战备','Military'),('传统和飞升','Traditions and ascension')]):
     opt602.append(B(701,L('sst_goal_'+str(a),zh,en),'set_variable = { which = ssw_plan_mode value = '+str(a)+' }'))
 for months in [60,120,240]:

@@ -56,6 +56,7 @@ class Run:
         if k=='has_holding':
             assert get(v,'owner')=='owner.overlord'
             return get(v,'holding') in self.d.get('overlord_holdings',[])
+        if k=='years_passed':return ops[op](self.d.get(k,0),self.val(v))
         if k=='is_researching_technology':return v in self.d.get(k,[])
         if k=='has_migration_control':return bool(self.d.get(k,False))==(get(v,'type')=='yes')
         if k in ('is_controlled_by','is_pop_category','is_planet_class'):return self.d.get(k)==v

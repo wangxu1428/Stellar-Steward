@@ -3,10 +3,10 @@ from collections import defaultdict
 import json, re, math, sys, zipfile, os, shutil
 home=Path(__file__).resolve().parent
 game=Path(os.environ.get('STELLARIS_DIR','D:/steam/steamapps/common/Stellaris')).resolve()
-stage=home/'tmp/joint14-player'
+stage=home/'tmp/joint15-player'
 key='stellar_steward'
 root=stage/'fixed'/key
-version='0.14.0'
+version='0.15.0'
 name='群星 · 智能星球托管 | Stellar Steward'
 filelist=set()
 def emit(rel,s,bom=False):
@@ -140,9 +140,10 @@ def template(name,gate,d,z,b,spec_id):
         if item=='building_cradle_of_rebirth' and spec_id=='wilderness' and item not in b[:i]:cond+=' planet_limit = 1'
         items.append(f'        {i+1} = {{ building = {item}{cond} }}')
     return '\n'.join([name+' = {','    category = "planet_automation_designation_construction"',
-        '    available = { exists = owner '+gate+' }',
+        '    available = { exists = owner '+switch15_gate(spec_id)+gate+' }',
         '    prio_districts = { '+' '.join(d)+' }',
         '    prio_zones = { '+' '.join(z)+' }','    buildings = {',*items,'    }','}'])
+exec(compile((home/'switch15.py').read_text(encoding='utf8'),'switch15.py','exec'))
 exec(compile((home/'warplan.py').read_text(encoding='utf8'),'warplan.py','exec'))
 for k in spec:
     path,base,d,z,b=candidates(k)
@@ -163,6 +164,7 @@ for k in spec:
             lines.append(template('sst_capital_'+r,gate+f' sst_capital_{r} = yes',
                      ['district_'+district]+d,[dz]+[x for x in z if x!=dz],b,k))
         gate+=' NOR = { sst_capital_energy = yes sst_capital_food = yes sst_capital_minerals = yes }'
+    gate=focus15(k,gate,d,z,b,lines)
     if k in ['factory','foundry','research','industrial']:
         safe=[x for x in b if '_upkeep_' in x]
         lines.append(template('sst_lean_'+k,gate+' owner = { OR = { resource_income_compare = { resource = minerals value < 0 } resource_income_compare = { resource = energy value < 0 } resource_income_compare = { resource = consumer_goods value < 0 } resource_income_compare = { resource = food value < 0 } } }',d,z,safe+[x for x in b if x not in safe],k))
@@ -181,10 +183,10 @@ extras=['''sst_prepare_homes = {
     emergency = yes
     available = {
         OR = {
-            sst_new_housing = yes
+            AND = { sst_new_housing = yes '''+switch15_housing()+''' }
             # Vanilla 4.6.2 covers only district_rw_nexus on full rings in a shortage.
             AND = {
-                sst_managed = yes
+                sst_managed = yes '''+switch15_housing()+'''
                 has_building_construction = no
                 free_housing < 0
                 uses_district_set = ring_world
@@ -216,7 +218,7 @@ for r,jobs in [('minerals',['miner','mining_drone']),('energy',['technician','te
             amount = 1
         }}''')
     extras.append('\n'.join([f'sst_restore_{r} = {{',f'    category = "planet_automation_{category}"',
-      '    should_ai_use_job_micro = yes','    emergency = yes','    available = { sst_reopen = yes '+test+' }',
+      '    should_ai_use_job_micro = yes','    emergency = yes','    available = { sst_reopen = yes '+switch15_job(r)+test+' }',
       '    job_changes = {',*changes,'    }','}']))
 emit('common/colony_automation_exceptions/sst_emergencies.txt','\n\n'.join(extras))
 # The war ledger shifts fixed-size counters monthly. No monthly colony iteration.
@@ -497,6 +499,11 @@ joint14_init()
 crisis14_init(1001,'sst_nav_1001')
 civil14_init(1001,'sst_nav_1001')
 arrival14_init(1101,'sst_nav_1101')
+for unit15 in ('hand15','campaign15'):
+    exec(compile((home/(unit15+'.py')).read_text(encoding='utf8'),unit15+'.py','exec'))
+switch15_init()
+hand15_init()
+campaign15_init()
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):

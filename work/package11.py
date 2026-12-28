@@ -112,7 +112,7 @@ for idx,(z,e,target) in enumerate(actions11,1):
         '§YNext move§!   '+e+'\\n\\n[Root.sst_plan_months] months. Closing alloys [Root.sst_end_alloys], orders [Root.sst_jpaid] trade/mo.\\n[Root.sst_rtcount] routes, [Root.sst_jfits] affordable packages. Refresh after acting.'))
     jbutton.append(B(951 if idx==9 else 801 if idx==10 else 802 if idx==5 else 803 if idx==6 else target,L('sst_jgo','查看首选行动','Review first action'),when=gate))
 jsteps=combined11()
-cpage(701,'联合作战与发展计划','Joint development plan',jdesc,view11(jsteps),jbutton+[B(1001,'sst_nav_1001'),B(1101,'sst_nav_1101'),B(901,'sst_long_home'),B(951,'sst_nav_951'),home12,budget11,compare11,planets11,ships11,routes11,flows11,p10set,p10home,close])
+cpage(701,'联合作战与发展计划','Joint development plan',jdesc,view11(jsteps),[B(1601,'sst_nav_1601'),B(1401,'sst_nav_1401'),B(1501,'sst_nav_1501')]+jbutton+[B(1001,'sst_nav_1001'),B(1101,'sst_nav_1101'),B(901,'sst_long_home'),B(951,'sst_nav_951'),home12,budget11,compare11,planets11,ships11,routes11,flows11,p10set,p10home,close])
 packdesc=[]
 for n in range(8):
     names='、'.join(z for i,z in [(1,'法令'),(2,'增援'),(4,'巨构')] if i&n) or '先留存资源'
