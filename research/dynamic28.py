@@ -157,7 +157,7 @@ def play(case,policy,record=False):
     return s,history
 
 
-def counterfactual(case,history,i,ids):
+def counterfactual(case,history,i,ids,*,utility=value):
     # Offline labels only. Intervene now, then apply the same balance rule.
     _,tape,times=case
     idx=np.repeat(ids,4)
@@ -169,4 +169,4 @@ def counterfactual(case,history,i,ids):
             v=see(s,t,j,times[j])
         action=np.tile(np.arange(4),len(ids)) if j==i else balance(v)
         s=advance(v,action,(times+(240,))[j+1]-times[j],t)
-    return value(s).reshape(-1,4)
+    return utility(s).reshape(-1,4)

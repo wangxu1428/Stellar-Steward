@@ -25,18 +25,28 @@ def choose(model):
     return policy
 
 
-def collect(case,policy,replay):
+def collect(case,policy,replay,*,utility=None):
     s,h=d.play(case,policy,True)
-    ids=np.flatnonzero(~d.score(s)) if replay else np.arange(len(s.alloy))
+    strict=utility is None  # Keep the original three-condition benchmark reproducible.
+    ids=np.flatnonzero(~d.score(s)) if replay and strict else np.arange(len(s.alloy))
     blocks=[]
+    improved=0
     for i,(v,a) in enumerate(h):
-        y=d.counterfactual(case,h,i,ids)
+        y=d.counterfactual(case,h,i,ids,utility=d.value if strict else utility)
         keep=np.ptp(y,axis=1)>1e-5
+        gain=y.max(1)-y[np.arange(len(ids)),a[ids]]
+        improved+=int((gain>1e-5).sum())
         if replay:
-            # Prefer recoveries. Also retain actions that reduce final deficits.
-            keep&=y.max(1)>d.value(s)[ids]+.02
+            if strict:
+                keep&=y.max(1)>d.value(s)[ids]+.02
+            else:
+                # Both branches use the same continuation after the decision.
+                keep&=gain>1e-5
         blocks.append((d.features(v)[ids][keep],y[keep],d.balance(v)[ids][keep]))
     x,y,teacher=[np.concatenate(cols) for cols in zip(*blocks)]
+    if not strict:
+        return (x,y.astype('f'),teacher),dict(states=len(x),episodes=len(s.alloy),
+                    improvable_rows=improved,mean_utility=float(utility(s).mean()))
     return (x,y.astype('f'),teacher),dict(states=len(x),episodes=len(s.alloy),
          failed=int((~d.score(s)).sum()),recoverable_rows=int((y.max(1)>0).sum()))
 
