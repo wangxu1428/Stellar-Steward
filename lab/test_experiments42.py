@@ -1,12 +1,19 @@
 import unittest
 from .experiments42 import Study, parse, make, fingerprints,background
-from .check42 import check_scope,delta
+from .check42 import check_scope,delta,check_timing
+from .growth42 import contrast
 from research.replay42 import scope_predictions
 from research.scopes42 import Frame,Snapshot
 
 
 class Lab(unittest.TestCase):
     def test_controlled_profiles(self):
+        for name in ('stability','mixed','stacks'):
+            live,zero=make(name),make(name+'_zero')
+            self.assertEqual(live.schedule,zero.schedule)
+            a,b=live.material(),zero.material()
+            self.assertEqual(a.keys(),b.keys())
+            self.assertEqual([k for k in a if a[k]!=b[k]],['common/static_modifiers/ssx.txt'])
         for name in ('clock','phase'):
             a,b=make(name),make(name+'_control')
             self.assertEqual(a.schedule,b.schedule)
@@ -61,3 +68,28 @@ class Lab(unittest.TestCase):
                   dict(a,rows=[(2,'k','4')]),dict(a,rows=[(1,'k','NaN')])]:
             with self.assertRaises(ValueError):
                 delta(a,b)
+
+    def test_exact_required_even_for_a_single_last_digit(self):
+        from research.timing42 import phase_trace
+        signal=phase_trace()
+        meta=dict(build='x',manifest='y',seed='z')
+        x=dict(meta=meta,rows=signal,log='a')
+        y=dict(meta=meta,rows=[(*r[:2],*([0]*(len(r)-2))) for r in signal],log='b')
+        self.assertTrue(check_timing('phase',x,y)['exact'])
+        y['rows'][0]=(2,'before','0','0.00001','0')
+        self.assertFalse(check_timing('phase',x,y)['exact'])
+        y['rows'][0]=(2,'before','1','0','0')
+        with self.assertRaises(ValueError):
+            check_timing('phase',x,y)
+        z=dict(meta=dict(meta,case='growth_placebo'),log='z',
+               rows=[r if len(r)==3 else (r[0],r[1],0,0,0) for r in signal])
+        x['meta']=dict(meta,case='growth')
+        for item in (x,z):
+            item['rows'].extend((d,k,*([0]*n)) for d in range(30,301,30)
+                                for k,n in [('residents',4),('workers',6)])
+        self.assertTrue(contrast(x,z)['exact'])
+        z['rows'][-1]=(300,'workers',0,0,0,0,0,1)
+        self.assertFalse(contrast(x,z)['exact'])
+        z['rows'].pop()
+        with self.assertRaises(ValueError):
+            contrast(x,z)

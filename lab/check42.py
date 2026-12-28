@@ -47,6 +47,39 @@ def delta(x,y):
     return paired
 
 
+def check_timing(case,x,y):
+    from research.timing42 import phase_trace,clock_trace
+    if case=='clock':
+        expected=clock_trace()
+        for sample in (x,y):
+            for d,k,*values in sample['rows']:
+                if k.endswith('_flag'):
+                    truth=3<d<6 or (d==3 and k!='before_flag')
+                    require(values==[str(int(truth))],'timed flag changed')
+                if k in ('call_begin','call_end'):
+                    require(values==['1'],'call marker changed')
+    elif case=='phase':
+        expected=phase_trace()
+    else:
+        raise ValueError('unknown clock')
+    obs=delta(x,y)
+    require(len(obs)==len(expected),'wrong number of samples')
+    off=[]
+    ledger=[]
+    for row,goal in zip(obs,expected):
+        require(len(row)==len(goal) and row[:2]==goal[:2],'unexpected measurement order')
+        require(row[2]==goal[2],f'wrong time or magnitude {row} versus {goal}')
+        if len(row)==5:
+            if row!=goal:
+                off.append((row[0],row[1],row[3]-goal[3],row[4]-goal[4]))
+            if row[1]=='monthly':
+                ledger.append((row[0],row[2],row[3],row[4]))
+    return dict(rows=len(obs),timing_equal=len(obs),ledger_unequal=len(off),
+                first_difference=off[0] if off else None,months=ledger,
+                max_stock_error=max((abs(t[3]) for t in off),default=0),
+                exact=not off)
+
+
 def verify(node,case,tags):
     seen=set()
     device=None
@@ -64,6 +97,11 @@ def verify(node,case,tags):
         if case=='scope':
             require(len(names)==1,'one scope tag per opening')
             stats=check_scope(x['rows'])
+        elif case in ('clock','phase'):
+            require(len(names)==2,'treated and control required')
+            control=load(node,names[1],case+'_control')
+            traces.append(control)
+            stats=check_timing(case,x,control)
         else:
             raise ValueError('unregistered validator')
         results.append(dict(seed=seed,profiles=names,logs=[t['log'] for t in traces],
@@ -77,4 +115,7 @@ if __name__=='__main__':
     p.add_argument('node',type=Path)
     p.add_argument('case')
     p.add_argument('tags',nargs='+')
-    print(json.dumps(verify(**vars(p.parse_args())),indent=2,default=str))
+    report=verify(**vars(p.parse_args()))
+    print(json.dumps(report,indent=2,default=str))
+    if any(not r.get('exact',True) for r in report['results']):
+        raise SystemExit(1)

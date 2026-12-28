@@ -7,6 +7,11 @@ def make(case):
         return scope() if case=='scope' else clock(case=='clock')
     if case in ('phase','phase_control'):
         return phase(case=='phase')
+    if case in ('growth','growth_control','growth_placebo'):
+        return growth(case)
+    if case.removesuffix('_control').removesuffix('_zero') in ('stability','mixed','stacks'):
+        from .stack43 import study
+        return study(case)
     raise ValueError('unknown study '+case)
 
 
@@ -100,6 +105,19 @@ def phase(active):
         days.update(range(n*30-4,n*30+6))
     for day in sorted(days):
         p.at(day,capture('before')+actions.get(day,'')+capture('after'))
+    return p
+
+
+def growth(case):
+    p=phase(case!='growth_control')
+    if case=='growth_placebo':
+        p.mods={key:'country_base_alloys_produces_add = 0' for key in p.mods}
+    measures=[p.value(k,'base = 0 add = trigger:'+k)
+              for k in ('pop_amount','planet_stability','free_amenities','num_unemployed')]
+    jobs=[p.metric(k,'jobs') for k in ('foundry','fabricator','farmer','miner','technician','civilian')]
+    extra='capital_scope = { '+marker('residents',*measures)+marker('workers',*jobs)+' }'
+    p.events.append(country(53,extra))
+    p.files['common/on_actions/ssx.txt']='on_monthly_pulse_country = { events = { ssprobe.50 ssprobe.53 } }'
     return p
 
 
