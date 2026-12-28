@@ -65,6 +65,11 @@ def go(node,key,tag,branch):
   if branch=='stock':add(67,5)
   if branch=='float':add(67,5);add(156,4)
   c.write_text('\n'.join(sorted(lines,key=lambda x:x[:10]))+'\n','utf8')
+  launch(node,game,exe,build,profile,plan,branch,key,seed)
+
+def launch(node,game,exe,build,profile,plan,branch,key,seed):
+  """Called with a dedicated node lease, after preparing a new profile."""
+  tag=profile.name
   flags=p.arguments(plan)
   journal=r.Journal(profile,plan)
   marker=game/'userdir.txt'
