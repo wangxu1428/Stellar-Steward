@@ -36,6 +36,10 @@ def compare(profiles, out, workers=4):
         data=json.loads(decoded.read_bytes())
         result = actual24.examine(path,data)
         if report['months']==240:
+            from research import progress25
+            timings=progress25.evaluate(data)
+            write(out/(name+'-construction.json'),timings)
+            result['construction']=timings['stats']
             evidence=ledger25.review(path,data)
             evidence['reminders']=calibrate25.reminders(evidence['rows'])
             write(out/(name+'-investments.json'),evidence)
