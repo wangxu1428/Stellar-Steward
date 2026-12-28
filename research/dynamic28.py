@@ -120,6 +120,13 @@ def balance(v):
     return 3*industry.astype(np.int64)
 
 
+def forecast(v):
+    # Prefer science offers until the projected science target is covered.
+    a,r=gaps(v)
+    need=a+v.war*np.minimum(v.left,np.maximum(5,35-v.age))
+    return (4*need>3*r).astype(np.int64)+2*(r<=0)
+
+
 def features(v):
     a,r=gaps(v)
     return np.stack([np.full(v.alloy.shape,v.left/240),v.alloy/5000,v.research/30000,v.forge/50,v.lab/150,

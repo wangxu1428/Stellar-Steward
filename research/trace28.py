@@ -69,9 +69,15 @@ def errors(profiles,fit,lookup):
     return out
 
 
-def numpy_policy(path):
+def numpy_policy(path,group=None):
     from safetensors.numpy import load_file
-    models=[load_file(str(path/f'policy-{k}.safetensors')) for k in (28001,28201,28401)]
+    if group is None:
+        files=[path/f'policy-{k}.safetensors' for k in (28001,28201,28401)]
+    else:
+        if type(group) is not int or not 0<=group<4:
+            raise ValueError('Expected experiment group 0 to 3')
+        files=[path/'selected'/f'g{group}-{k}.safetensors' for k in range((3,3,3,1)[group])]
+    models=[load_file(str(f)) for f in files]
     def policy(v):
         prob=[]
         for m in models:
@@ -86,10 +92,7 @@ def numpy_policy(path):
     return policy
 
 
-def forecast(v):
-    a,r=d.gaps(v)
-    need=a+v.war*np.minimum(v.left,np.maximum(5,35-v.age))
-    return (4*need>3*r).astype(np.int64)+2*(r<=0)
+forecast=d.forecast
 
 
 def replay(s,tape,times,policy,debits):

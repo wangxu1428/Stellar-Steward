@@ -13,11 +13,7 @@ else:
     from train28 import net,paired
 
 
-def forecast(v):
-    # Give the more productive science cards priority until research is covered.
-    a,r=d.gaps(v)
-    need=a+v.war*np.minimum(v.left,np.maximum(5,35-v.age))
-    return (4*need>3*r).astype(np.int64)+2*(r<=0)
+forecast=d.forecast
 
 
 def consensus(models):
