@@ -11,7 +11,7 @@ else:
     from invest25 import OPTIONS, ROLES, rank
 
 INPUTS=('minerals','energy','goods','alloys','spare','vacancies','mineral_rate',
-        'energy_rate','goods_rate','base_science','size','war_start','war_duration')
+        'energy_rate','goods_rate','base_science','size','war_start','war_duration','alloy_rate')
 OUTPUTS=('minerals','energy','goods','alloys','spare','vacancies','lab','forge',
          'mine','power','progress','levels','shortage','projects','transfers',
          'local','pending','wait','science','war_deficit','path')
@@ -23,7 +23,7 @@ def sample(n,seed=2508):
     rng=np.random.default_rng(seed)
     columns=[rng.integers(lo,hi+1,n,dtype=np.int32) for lo,hi in
              [(0,2000),(0,1300),(0,500),(0,600),(0,12),(0,255),(4,42),
-              (1,25),(0,14),(15,110),(50,250),(10,220),(0,60)]]
+              (1,25),(0,14),(15,110),(50,250),(10,220),(0,60),(4,4)]]
     return np.stack(columns)
 
 
@@ -49,7 +49,7 @@ def simulate(data,months=240,policy=2,trace=None):
     """0 preserves the opening workforce. 1 fills local jobs. 2 uses the frontier."""
     validate(data,policy)
     menu=table(months)
-    m,e,c,a,p,v,mi,ei,ci,base,size,war,duration=data.copy()
+    m,e,c,a,p,v,mi,ei,ci,base,size,war,duration,ai=data.copy()
     out=np.zeros((len(OUTPUTS),len(m)),np.int32)
     jobs=out[6:10]
     sci,level,miss,built,moved,local,pending,wait,total,deficit,path=out[10:]
@@ -95,7 +95,7 @@ def simulate(data,months=240,policy=2,trace=None):
         m+=mi+5*jobs[2]-6*jobs[1]
         c+=ci-2*jobs[0]
         e+=ei+5*jobs[3]-2*(built-construction)
-        a+=4+3*jobs[1]-12*w
+        a+=ai+3*jobs[1]-12*w
         deficit+=a<0
         miss+=(m<0)|(c<0)|(e<0)|(a<0)
         for stock in (m,c,e,a):
@@ -122,7 +122,7 @@ extern "C" __global__ void rollout(const int* x, const int* menu, int* out,
  if(i>=n) return;
  #define X(j) x[(j)*n+i]
  int m=X(0),e=X(1),c=X(2),a=X(3),p=X(4),v=X(5);
- int mi=X(6),ei=X(7),ci=X(8),base=X(9),size=X(10),war=X(11),duration=X(12);
+ int mi=X(6),ei=X(7),ci=X(8),base=X(9),size=X(10),war=X(11),duration=X(12),ai=X(13);
  int lab=0,forge=0,mine=0,power=0,sci=0,level=0,miss=0,built=0,moved=0,local=0;
  int pending=-1,wait=0,total=0,deficit=0,path=0,construction=0;
  for(int t=0;t<months;t++){
@@ -158,7 +158,7 @@ extern "C" __global__ void rollout(const int* x, const int* menu, int* out,
     m+=mi+5*mine-6*forge;
     c+=ci-2*lab;
     e+=ei+5*power-2*(built-construction);
-    a+=4+3*forge-12*w;
+    a+=ai+3*forge-12*w;
     deficit+=a<0;
     miss+=m<0||e<0||c<0||a<0;
     m=max(m,0);e=max(e,0);c=max(c,0);a=max(a,0);

@@ -14,7 +14,7 @@ class RolloutTests(unittest.TestCase):
             self.assertTrue((result[:6]>=0).all())
 
     def test_construction_cost_and_first_output(self):
-        x=np.array([[650,100,0,500,1,0,10,5,2,15,100,250,0]],np.int32).T
+        x=np.array([[650,100,0,500,1,0,10,5,2,15,100,250,0,4]],np.int32).T
         t=[]
         s.simulate(x,240,trace=t)
         self.assertEqual(t[0][0],2)
@@ -27,7 +27,7 @@ class RolloutTests(unittest.TestCase):
         self.assertEqual(s.simulate(x,24)[13,0],0)
 
     def test_cross_arrives_after_two_months(self):
-        x=np.array([[100,250,0,500,1,2,10,5,2,15,100,250,0]],np.int32).T
+        x=np.array([[100,250,0,500,1,2,10,5,2,15,100,250,0,4]],np.int32).T
         t=[]
         s.simulate(x,60,trace=t)
         self.assertEqual(t[0][0],1)

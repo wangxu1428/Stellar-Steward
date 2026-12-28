@@ -16,6 +16,7 @@ def bench(cp,n=1048576,repeats=9):
                 paired=0,n=n,months=240)
     for months in (1,13,67,240):
         x=s.sample(4097,621+months)
+        x[-1]=np.arange(x.shape[1])%41
         run=s.prepare(cp,x,months)
         for policy in range(3):
             gpu=cp.asnumpy(run(policy))
