@@ -1,5 +1,22 @@
 # 群星自动测试台
 
+## 五类合成决策训练
+
+训练使用 NumPy 和与本机 CUDA 环境匹配的 CuPy。输出路径须为尚未创建的独立目录。下列命令均在项目根运行。
+
+```powershell
+python -B -m research.fit17 --backend cuda --out work/checks/models17
+python -B -m research.verify17 --models work/checks/models17 --out work/checks/verify17.json
+python -B -m research.techpath17 --out work/checks/timing17
+python -B -m research.rank17 --out work/checks/pair17
+```
+
+科研、建设、人口、舰船和战争经济使用各自的局势生成器和动作集。模型只接收开局特征和合法性掩码。训练目标为模拟器算出的相对效用，各领域效用单位不同。每次训练保留规则基线、同分布留出、压力留出、重新加载后的权重校验和落后次数。验证脚本分开检查跨设备重建数据和相同数据上的推断。
+
+科研另有两条试验路线。`techpath17` 比较原特征与加入预计耗时和有效产出月份的特征。`rank17` 对合法路线两两比较，交换左右位置后再次打分并投票。`portable17.export` 将训练后的配对权重转成 JSON，`python -B -m research.portable17 pair.json` 可在仅有标准库的 CPU 节点上检查短窗口下的表现，并将逾期科技的解锁收益置零。
+
+模拟最优命中率按所选动作的效用等于该样本全部合法动作的最高效用计算，平分也计入。它并不衡量真实战斗胜率。多国实验另行核验真实月结，当前没有向玩家自动下单，也未把训练权重写入游戏。
+
 ## 分开看三种证据
 
 1. [游戏实验室](game-lab.md)在有正版游戏和专用配置的 Windows 节点运行。月初预测先写盘，下一次结算再核对。按危机结束、核心归属与本国存续判断通关。即使面板战力很高，也不代表通关。
