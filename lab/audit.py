@@ -259,6 +259,9 @@ def _evidence(profile):
         rows=advisor.parse_advisor_series(text,plan['run_id'],spec)
         _require([x['date'] for x in rows]==[x['date'] for x in stages]
                  and all(x['clean'] and not x['missing'] for x in rows),'Advisor coverage incomplete')
+        if 'technology' in plan and spec['version']>=3:
+            session['science']['verified_advice']=[advisor.check_hand(x['pages'],s,plan['technology'])
+                                                   for x,s in zip(rows,census,strict=True)]
         session['advisor']=rows
     pressure=None
     if not loss or 'SSTCR|' in text:pressure=_pressure(text,plan)

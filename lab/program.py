@@ -261,7 +261,8 @@ show_startup_game_info="Corona Borealis v4.6"
     files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
            attrition.attrition_files(tag)|civil.civil_files(tag))
     extra={}
-    if game is not None and template in ('contingency','smoke'):
+    if game is not None and (template in ('contingency','smoke') or
+                             (params['controller']=='advisor' and (Path(game)/'common/technology').is_dir())):
         from .casualty import casualty_files
         from .technology import technology_files
         science,table=technology_files(tag,_sprint_sources(game))

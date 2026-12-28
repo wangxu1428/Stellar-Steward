@@ -20,6 +20,8 @@ FIELDS = {
     1001: 'hztry hzok hzrole hzbuild hzyard hzbill hzblock hzresource hzmonth',
     1101: 'cqphase cqfocus cqfit cqroom',
     1201: 'cvheld cvnew cvcontrolled cvlow cvtimers cvlive cvkind cvdiststate cvcrackstate',
+    1401: 'hcpcount hcpid hcpscore hcpalt hcpnext hcscount hcsid hcsscore hcsalt hcsnext hcecount hceid hcescore hcealt hcenext',
+    1601: 'cgmode cgage cggap cgstep',
     1301: 'ardead arwhy arbio arslots arroom arlower arupper arprice ardays',
     701: 'jact plan_months end_alloys jpaid rtcount jfits',
     901: 'lgact mvpair bdcount rtcount',
@@ -52,6 +54,30 @@ class AdvisorError(ValueError):
 def _require(cond,why):
     if not cond:
         raise AdvisorError(why)
+
+
+def check_hand(pages,science,spec):
+    """Match the advisor's two recommendations to a separate native census."""
+    _require(science['complete'],'No reliable technology hand at this checkpoint')
+    roster=spec['roster']
+    groups={'p':set(),'s':set(),'e':set()}
+    bio=int('bio_ships' in science['flags'])
+    for key in set(science['offered'])-set(science['researching']):
+        idx=roster.index(key)
+        meta=spec['metadata'][idx]
+        if meta[4]!=1 or key not in science['researched']:
+            groups[meta[bio][0]].add(idx+1)
+    values=pages['1401']
+    result={}
+    for area,options in groups.items():
+        count,first,score,second,other=(values['hc'+area+k] for k in ('count','id','score','alt','next'))
+        _require(count==len(options) and score>=other>=0 and
+                 all(float(v).is_integer() for v in (first,second,score,other)) and
+                 (first in options and score>0 if count else first==score==0) and
+                 (second in options and first!=second and other>0 if count>1 else second==other==0),
+                 'Mismatched advisor offer or discipline')
+        result[area]=[roster[int(i)-1] for i in (first,second) if i]
+    return result
 
 
 def _marker(tag):
@@ -202,7 +228,7 @@ def _build(events,effects,tag):
     found,scripts=_extract(events,effects)
     audit=_audit(scripts)
     digest=sha256((events+'\0'+effects).encode()).hexdigest()
-    spec=dict(version=2,pages=[i for i in FIELDS if i in found],missing=[i for i in FIELDS if i not in found],
+    spec=dict(version=3,pages=[i for i in FIELDS if i in found],missing=[i for i in FIELDS if i not in found],
               fields={},clears={},depth={},digest=digest)
     def log(row):
         return 'log = "'+prefix+row+'"'
@@ -237,10 +263,10 @@ def _build(events,effects,tag):
 
 
 def _schema(spec):
-    _require(isinstance(spec,dict) and spec.get('version') in (1,2) and
+    _require(isinstance(spec,dict) and spec.get('version') in (1,2,3) and
              re.fullmatch('[a-f0-9]{64}',str(spec.get('digest'))),'Unknown advisor spec')
     pages=spec.get('pages')
-    roster=[i for i in FIELDS if spec['version']==2 or i!=1301]
+    roster=[i for i in FIELDS if spec['version']>={1301:2,1401:3,1601:3}.get(i,1)]
     _require(isinstance(pages,list) and pages==[i for i in roster if i in pages] and
              _REQUIRED<=set(pages) and spec.get('missing')==[i for i in roster if i not in pages],
              'Invalid page roster')

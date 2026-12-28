@@ -127,7 +127,7 @@ class LabProgram(unittest.TestCase):
              patch.object(runner.Journal,'wait',feed):
             result=runner.execute(self.node,'steady',trial,tag='check',steward=dest)
         self.assertEqual(len(result['advisor']),2)
-        self.assertEqual(len(result['advisor'][1]['pages']),9)
+        self.assertEqual(len(result['advisor'][1]['pages']),11)
         self.assertNotIn('sstadv',program._events('check','steady','passive'))
         path=self.node/'profiles/check'
         (path/'logs/error.log').write_text('Invalid effect events/sstadv_events.txt')

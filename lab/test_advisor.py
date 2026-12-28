@@ -45,6 +45,20 @@ def logs(files,date='2200.1.1'):
 
 
 class AdvisorTests(unittest.TestCase):
+    def test_check_hand_requires_matching_live_options(self):
+        roster=['a','b','c','d']
+        spec=dict(roster=roster,metadata=[['physics','physics',1,100,1],
+            ['engineering','society',1,100,1],['physics','physics',1,100,1],
+            ['physics','physics',2,100,-1]])
+        science=dict(complete=True,flags=['bio_ships'],offered=roster,researching=['a'],researched=['d'])
+        page={'hc'+area+k:v for area,vs in zip('pse',[(2,3,40,4,31),(1,2,20,0,0),(0,0,0,0,0)])
+              for k,v in zip(('count','id','score','alt','next'),vs)}
+        self.assertEqual(a.check_hand({'1401':page},science,spec),dict(p=['c','d'],s=['b'],e=[]))
+        for change in [dict(hcpid=1),dict(hcpalt=3),dict(hcscount=0),dict(hcescore=1),dict(hcpnext=50)]:
+            self.assertRaises(a.AdvisorError,a.check_hand,{'1401':page|change},science,spec)
+        for change in [dict(flags=[]),dict(complete=False),dict(offered=['a','c','d'])]:
+            self.assertRaises(a.AdvisorError,a.check_hand,{'1401':page},science|change,spec)
+
     def setUp(self):
         self.events,self.effects=sample()
         self.files,self.spec=a._build(self.events,self.effects,'run')
@@ -81,7 +95,7 @@ class AdvisorTests(unittest.TestCase):
     def test_legacy(self):
         files,spec=a._build(*sample(True),'run')
         row,=a.parse_advisor_series(logs(files),'run',spec)
-        self.assertEqual(row['missing'],[1001,1101,1201,1301])
+        self.assertEqual(row['missing'],[1001,1101,1201,1401,1601,1301])
         self.assertEqual(list(map(int,row['pages'])),[701,901,921,922,923])
         self.assertRaises(a.AdvisorError,self.parse,logs(files))
 
@@ -144,7 +158,7 @@ class AdvisorTests(unittest.TestCase):
         expected={int(p):dict(vals,extra=123) for p,vals in frame['pages'].items()}
         check=a.compare_advisor(frame,expected,self.spec)
         self.assertTrue(check['matched'])
-        self.assertEqual(check['compared'],63)
+        self.assertEqual(check['compared'],82)
         expected[701]['jpaid']+=.005
         expected[1001]['hzrole']=2
         diff=a.compare_advisor(frame,expected,self.spec,abs_tol=.01)
