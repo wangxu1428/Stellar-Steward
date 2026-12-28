@@ -58,10 +58,50 @@ def classify(x):
             grade,'、'.join(clues),*x[25:28],date(t+1),need]
 
 
-def review(source,report,destination):
+def verified(row,proof):
+    if row[:4]!=proof[:4]:
+        raise ValueError('misaligned evidence')
+    record=classify(row)
+    _,_,_,k=row[:4]
+    grant,fee,confirm,paired,eligible=proof[8:13]
+    name=''
+    if confirm:
+        if grant!=row[12] or sum(proof[4:8])!=1 or not row[19+proof[4:8].index(1)]:
+            raise ValueError('missing reward witness')
+        tier=proof[4:8].index(1)+1
+        name=f'aianom_{("energy","mineral")[k]}_lump{tier} 增加 1'
+        record[13]='A2 奖励计数'
+        record[19]='另缺同月退款流水' if any(row[6:9]) else ''
+    elif paired:
+        if -fee!=row[12] or k!=0:
+            raise ValueError('payment mismatch')
+        record[13]='B1 同日计时器与脚本'
+        name='信心动摇标记与间谍网惩罚同日起算'
+        record[19]='实际支付流水'
+    elif row[9+k]:
+        record[13]='A1 实付字段'
+        name='星球改造付款人及 paid 字段'
+    elif eligible:
+        record[13]='C 首次殖民备选分支'
+        name='首次殖民标记与思潮匹配'
+    elif record[13]=='B 结构推断':
+        record[13]='B2 退款推断'
+        name='未完工退出与资产状态'
+    else:
+        raise ValueError('unsupported outcome')
+    return [*record,name,*map(money,(grant,fee))]
+
+
+def review(source,report,destination,proof=None):
     with source.open(encoding='utf-8-sig') as f:
         old=list(csv.DictReader(f))
     rows=json.loads(report.read_bytes())['rows']
+    inspected={}
+    if proof:
+        independent=json.loads(proof.read_bytes())['cases']
+        inspected={key(v):v for v in independent}
+        if len(inspected)!=len(rows) or len(inspected)!=len(independent):
+            raise ValueError('evidence row count')
     mapped={key(x):x for x in rows}
     if len(mapped)!=len(old) or len(mapped)!=len(rows):
         raise ValueError('different cohort size')
@@ -70,10 +110,10 @@ def review(source,report,destination):
         x=mapped.pop(tuple(row[k] for k in HEAD[:4]))
         if Decimal(row['主账差额'])*100000!=x[4]:
             raise ValueError('old residual changed')
-        result.append(classify(x))
+        result.append(verified(x,inspected[key(x)]) if proof else classify(x))
     with destination.open('x',encoding='utf-8-sig',newline='') as f:
         writer=csv.writer(f)
-        writer.writerow(HEAD)
+        writer.writerow(HEAD+(('新增独立线索','计数对应奖励','同日计时器对应费用') if proof else ()))
         writer.writerows(result)
 
 
@@ -81,5 +121,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     for arg in ('source','report','destination'):
         p.add_argument(arg,type=Path)
+    p.add_argument('--proof',type=Path)
     a=p.parse_args()
-    review(a.source,a.report,a.destination)
+    review(a.source,a.report,a.destination,a.proof)
