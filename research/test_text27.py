@@ -2,10 +2,23 @@
 import unittest
 
 import numpy as np
-from . import sandbox25, text27 as ref
+from . import rule27, sandbox25, text27 as ref
 
 
 class ToolSettlement(unittest.TestCase):
+    def test_frozen_retry(self):
+        x=[1707,593,198,19,2,51,21,14,8,60,214,131,69,5,17957,1136]
+        a,b=rule27.play(x)['attempts']
+        self.assertEqual((a['alloys'],a['verified']),(934,False))
+        self.assertEqual((b['alloys'],b['science'],b['verified']),(1507,18111,True))
+        x[-1]=900
+        self.assertEqual(len(rule27.play(x)['attempts']),1)
+        x[-2]=19000
+        self.assertEqual(rule27.play(x)['attempts'][1]['operator'],'research')
+        x[5]=256
+        with self.assertRaises(ValueError):
+            rule27.play(x)
+
     def test_frozen_state_each_action(self):
         rows=[(ref.state(i),a) for i in (0,11,305,4095,4096,5103,6143,6144,7777,8191)
               for a in range(len(ref.ACTIONS))]
