@@ -108,6 +108,8 @@ def read(text, countries):
         if fields.get('disabled', 'no') not in ('yes', 'no') or (limit is not None and limit < 0):
             raise ValueError('invalid queue capacity')
         disabled = fields.get('disabled') == 'yes'
+        location = re.search(r'^\t{4}location=\n\t{4}\{\n\t{5}type=2\n\t{5}id=(\d+)\n\t{4}\}$',
+                             row, re.M) if kind == 'planet' else None
         report = result[cid]
         in_use = 0
         if 'items' in fields:
@@ -119,6 +121,7 @@ def read(text, countries):
                 if key not in items:
                     raise ValueError('missing or repeated item')
                 project = _project(key, items.pop(key), queue, kind, index, limit, disabled)
+                project['planet_id'] = int(location[1]) if location else None
                 report['projects'].append(project)
                 if project['state'] is None:
                     in_use = None
