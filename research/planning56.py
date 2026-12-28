@@ -30,9 +30,11 @@ def init(b,scenarios):
     for k in ('productivity ships support in_transit naval_gain outposts network bases power colonies '
               'leaders developing influence_spent outpost_wait station_wait base_wait claim_start '
               'base_start network_start surface_start finished colony_start fleet_start support_start '
-              'techs growth_carry transit_wait develop_wait army army_wait leader_wait stress').split():
+              'techs growth_carry transit_wait develop_wait army army_wait stress').split():
         setattr(s,k,zeros())
     s.stock=x.clone()
+    s.unpaid=zeros(8)
+    s.consecutive=zeros(8)
     s.net=b.net[:,:8].clone()
     s.jobs=b.jobs.clone()
     s.population=b.population.clone()
@@ -95,7 +97,7 @@ def priorities(b,s):
     return (room+short).masked_fill(~s.enabled,-10**8)
 
 
-def start_surface(b,s,f,stock):
+def site_plan(b,s,f):
     weight=priorities(b,s)
     free=(s.site_clock==0)&(s.lanes<s.worlds[:,None])&(s.site_gate==0)[:,None]
     pick=s.roles==weight.argmax(1,keepdim=True)
@@ -105,7 +107,21 @@ def start_surface(b,s,f,stock):
     price=(pick*s.costs).sum(1)+expansion*850*S
     spare=s.jobs[:,8]-s.population*(8-4*b.hive.long())//100
     need=(weight.amax(1)>0)&(spare>=0)&~f.sites
-    s.site_need=price*need.long()
+    return need,price,free,pick,expansion
+
+
+def preview(b,s,f):
+    need,price,free,_,_=site_plan(b,s,f)
+    s.site_need=price*(need&free.any(1))
+    available=(s.ship_gate==0)&(s.ship_clock==0).any(1)&(b.shipyards+s.bases>0)
+    active=(s.transit_wait==0)&(s.develop_wait==0)&(s.ship_work!=2).all(1)
+    colony=(s.colony_start<(s.outposts+3)//5)&~f.colonies&active
+    fleet=(s.fleet_start<(s.elapsed+12)*s.urgency//480)&~f.fleet
+    s.ship_need=(2*b.cost*S*colony+115*b.cost*S//100*fleet)*available
+
+
+def start_surface(b,s,f,stock):
+    need,price,free,pick,expansion=site_plan(b,s,f)
     reserve=(-s.net[:,1]).clamp_min(0)
     start=need&free.any(1)&(stock[:,1]>=price+reserve)
     role=(pick*(s.roles+1)).sum(1)*start
@@ -166,7 +182,6 @@ def start_ships(b,s,f,stock):
     reserve=need*2*b.cost*S+(-s.net[:,4]).clamp_min(0)
     fleet=can&~launch&~attendant&requested&(stock[:,4]>=rate+reserve)
     stock[:,4]-=rate*fleet
-    s.ship_need=rate*requested+reserve
     tag=launch.long()*2+attendant.long()*3+fleet.long()
     duration=2+10*launch.long()
     s.ship_clock,s.ship_work=admit(free,tag,duration,s.ship_clock,s.ship_work)
@@ -240,7 +255,11 @@ def progress(s):
 def staff(b,s,f,arrived,net,missing):
     # Growth and productivity are structural scenarios, with integer carry, not
     # imported population outcomes. Moving to a new world creates no employees.
-    shortage=(missing[:,:5].sum(1)>0)
+    # This is an exposure ledger, not negative inventory. A shortage affects
+    # growth while active and leaves an auditable record after recovery.
+    s.unpaid+=missing
+    s.consecutive=(s.consecutive+1)*(missing>0)
+    shortage=(s.consecutive[:,:5]>0).any(1)
     s.stress=(s.stress+shortage*2-(~shortage).long()).clamp(0,12)
     growth=s.population*(105+30*b.hive.long())+s.worlds*120000+b.machine_origin*120000
     s.growth_carry+=growth*(24-s.stress)*(~f.growth)//24

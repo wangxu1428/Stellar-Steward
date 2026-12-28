@@ -43,8 +43,9 @@ def clear(b,s,stock,freeze):
     delta=torch.zeros_like(stock)
     delta[:,:5]=volume
     delta[:,6]=trade
-    s.book=(s.book+(buy.long()-sell.long())*240+
+    update=(s.book+(buy.long()-sell.long())*240+
             (10000-s.book).clamp(-85,85)).clamp(2500,40000)
+    s.book=torch.where(active[:,None],update,s.book)
     return delta
 
 

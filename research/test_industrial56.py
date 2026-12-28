@@ -76,11 +76,11 @@ class ForecastTests(unittest.TestCase):
         flow=payroll(b,s,f)
         flow[:,0,1,1]=0
         s.stock[:,1]=0
-        first=fund(flow,s.stock,3,5,(1,2))
+        first=fund(flow,s.stock,3,5)
         self.assertEqual(int(first),0)
         self.assertEqual(int(flow[:,:,3:5].sum()),0)
         s.stock[:,3]=0
-        second=fund(flow,s.stock,5,6,(1,3))
+        second=fund(flow,s.stock,5,6)
         self.assertEqual(int(second),0)
         self.assertEqual(int(flow[:,0,5].sum()),0)
 
@@ -89,7 +89,7 @@ class ForecastTests(unittest.TestCase):
         flow=payroll(b,s,f)
         flow[:,0,1,1]=0
         s.stock[:,1]=12*S
-        first=fund(flow,s.stock,3,5,(1,2))
+        first=fund(flow,s.stock,3,5)
         self.assertEqual(int(first),S//2)
         self.assertEqual(int(flow[:,1,3:5,1].sum()),12*S)
         self.assertEqual(int(flow[:,0,3,3]),9*S)
@@ -214,3 +214,53 @@ class ForecastTests(unittest.TestCase):
         b,s,f=initialize()
         s.fleet_start+=1
         self.assertTrue(verify(b,s).any())
+
+    def test_no_credit_from_unfunded_research(self):
+        b,s,f=initialize()
+        # A processor and its downstream lab must not fund each other solely
+        # from their outputs. Neither has any of the required goods at open.
+        b.cash.zero_()
+        b.cash[:,1,3,1]=10*S
+        b.cash[:,0,3,3]=10*S
+        b.cash[:,1,5,3]=10*S
+        b.cash[:,0,5,1]=10*S
+        b.cash[:,0,5,8]=100*S
+        b.pressure.zero_()
+        s.stock.zero_()
+        net,fields,ratio=accounts(b,s,s.stock,f)
+        self.assertEqual(int(net[0,8]),0)
+        self.assertEqual(int(fields[0,6]),0)
+
+    def test_nonstandard_material_cannot_be_free(self):
+        b,s,f=initialize()
+        b.cash.zero_()
+        b.cash[:,1,3,0]=S
+        b.cash[:,0,3,3]=5*S
+        b.pressure.zero_()
+        s.stock.zero_()
+        net,fields,ratio=accounts(b,s,s.stock,f)
+        self.assertEqual(int(net[0,3]),0)
+
+    def test_unserved_obligations_persist_in_record(self):
+        b,s,f=initialize()
+        b.cash[:,1,14,0]=600*S
+        for _ in range(3):
+            month(b,s,f)
+        self.assertGreater(int(s.unpaid[0,0]),0)
+        self.assertGreater(int(s.consecutive[0,0]),1)
+
+    def test_frozen_quote_stays_fixed(self):
+        b,s,f=initialize(False,'fixed_market')
+        s.book.fill_(20000)
+        before=s.book.clone()
+        delta=clear(b,s,s.stock,f)
+        self.assertTrue(torch.equal(s.book,before))
+        self.assertEqual(int(delta.abs().sum()),0)
+
+    def test_first_month_market_sees_current_orders(self):
+        b,s,f=initialize()
+        s.net.zero_()
+        s.stock[:,1]=300*S
+        s.stock[:,6]=800*S
+        record,_=month(b,s,f)
+        self.assertGreater(int(split(record)['trade'][0,1]),0)

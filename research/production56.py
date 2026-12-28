@@ -72,17 +72,29 @@ def capacity_ratio(available,needed):
     return torch.where(needed>0,amount*S//needed.clamp_min(1),S)
 
 
-def fund(flow,stock,start,end,indices):
-    """Conservative simultaneous funding. No reliance on the group's own output."""
+def available_inputs(flow,stock):
+    # No circular credit. Exclude all transforming activities and downstream
+    # policy receipts before reserving mandatory recurring charges.
+    net=flow[:,0,:,:8]-flow[:,1,:,:8]
+    return stock+net.sum(1)-net[:,3:6].sum(1)-net[:,7]-net[:,15]
+
+
+def fund(flow,stock,start,end,available=None):
+    """Fund a processing stage from settled upstream inputs only."""
     group=flow[:,:,start:end]
-    subtotal=group.sum(2)
-    other=flow.sum(2)-subtotal
-    room=stock+other[:,0,:8]-other[:,1,:8]
-    # Restrict resources considered here to material inputs. External deficits
-    # and non-substitutable operating bills stay visible in the close.
-    ratio=capacity_ratio(room,subtotal[:,1,:8])
-    fraction=ratio[:,indices].amin(-1)
-    flow[:,:,start:end]=group*fraction[:,None,None,None]//S
+    needed=group[:,1,:,:8].sum(1)
+    room=available_inputs(flow,stock) if available is None else available
+    ratio=capacity_ratio(room,needed)
+    fraction=ratio.amin(-1)
+    # Round outputs down, payments up and never charge more than available.
+    # For competing firms, split the paid group total using cumulative shares.
+    income=group[:,0]*fraction[:,None,None]//S
+    acc=(group[:,1].cumsum(1)*fraction[:,None,None]+S-1)//S
+    charges=torch.cat((acc[:,:1],acc[:,1:]-acc[:,:-1]),1)
+    flow[:,0,start:end]=income
+    flow[:,1,start:end]=charges
+    if available is not None:
+        available.add_((income-charges)[:,:,:8].sum(1))
     return fraction
 
 
@@ -153,9 +165,10 @@ def convert(f,b,freeze):
 
 def accounts(b,s,stock,freeze):
     flow=service(b,s,payroll(b,s,freeze),freeze)
-    production=fund(flow,stock,3,5,(1,2))
-    labs=fund(flow,stock,5,6,(1,3))
-    trading=fund(flow,stock,7,8,(1,3))
+    room=available_inputs(flow,stock)
+    production=fund(flow,stock,3,5,available=room)
+    labs=fund(flow,stock,5,6,available=room)
+    trading=fund(flow,stock,7,8,available=room)
     generated=convert(flow,b,freeze)
     net=(flow[:,0]-flow[:,1]).sum(1)
     inc,exp=flow.unbind(1)

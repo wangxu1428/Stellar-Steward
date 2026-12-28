@@ -7,7 +7,7 @@ import time
 import torch
 from .production56 import S,inputs,accounts,close
 from .markets56 import clear
-from .planning56 import BILLS,SCENARIOS,init,pay,progress,staff
+from .planning56 import BILLS,SCENARIOS,init,pay,progress,staff,preview
 
 COUNTS=('surface_start','finished','fleet_start','ships','colony_start','in_transit','developing',
         'colonies','support_start','support','claim_start','outposts','network_start','network',
@@ -59,6 +59,7 @@ def verify(b,s):
 def month(b,s,f,strict=True):
     s.elapsed+=1
     before=s.stock
+    preview(b,s,f)
     market=clear(b,s,before,f)
     ready=before+market
     balance,bills=pay(b,s,f,ready.clone())
