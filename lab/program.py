@@ -313,6 +313,11 @@ show_startup_game_info="Corona Borealis v4.6"
             from . import forecast18
             extra['trend_rule']=digest(forecast18.__file__)
         probes,panel_entry,extra['panel']=compile_panel(tag,target)
+        if template=='campaign' and params['months']==240:
+            from .panel17 import mirror
+            name='events/sstlab_panel.txt'
+            probes[name]=mirror(probes[name])
+            extra['panel_mirror']=1
         files.update(probes)
         if template=='campaign':
             from .actions19 import hooks

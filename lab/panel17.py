@@ -1,8 +1,44 @@
 """Read-only trajectories of distinct empires in one experimental galaxy."""
 from collections import Counter
 import json
+import re
 from . import country17, observer, reconcile, drift17
 from .runner import local, digest
+
+
+def mirror(body):
+    """Take a second reading inside the same trigger before advancing time."""
+    return re.sub(r'log = "SSTROW\|[^"]+"',
+                  lambda m:m[0]+' '+m[0].replace('SSTROW|','SSTALT|'),body)
+
+
+class Copies:
+    def __init__(self):
+        self.pending=None
+        self.secondary=0
+
+    def merge(self, lines):
+        for line in lines:
+            if 'SSTALT|' in line:
+                if 'SSTROW|' in line or line.count('SSTALT|')!=1:
+                    raise ValueError('Mixed mirror records')
+                value=line.split('SSTALT|',1)[1]
+                previous,self.pending=self.pending,None
+                if previous==value:
+                    continue
+                # Distinct values for the same field cannot be reconciled.
+                def field(s):
+                    x=s.split('|')
+                    return x[:5] if x[3] in ('R','P') else x[:4]
+                if previous and field(value)==field(previous):
+                    raise ValueError('Conflicting mirror readings')
+                self.secondary+=1
+                yield line.replace('SSTALT|','SSTROW|')
+            elif 'SSTROW|' in line:
+                if line.count('SSTROW|')!=1:
+                    raise ValueError('Merged panel records')
+                self.pending=line.split('SSTROW|',1)[1]
+                yield line
 
 
 class LivePanel:
@@ -14,8 +50,11 @@ class LivePanel:
         self.stop=plan['stop']
         self.history={key:[] for key in entries(plan['run_id'],plan['panel'])}
         self.pending={key:[] for key in self.history}
+        self.copies=Copies() if plan.get('panel_mirror')==1 else None
 
     def consume(self,lines):
+        if self.copies:
+            lines=self.copies.merge(lines)
         rows=[s.split('SSTROW|',1)[1] for s in lines if 'SSTROW|' in s]
         left=Counter(s.split('|')[1] for s in rows if '|BEGIN|' in s)
         for s in rows:
@@ -72,7 +111,10 @@ def compile_panel(tag,save):
 def read(text,plan):
     roster=entries(plan['run_id'],plan['panel'])
     lines={key:[] for key in roster}
-    for line in text.splitlines():
+    source=text.splitlines()
+    if plan.get('panel_mirror')==1:
+        source=Copies().merge(source)
+    for line in source:
         if 'SSTROW|' not in line:
             continue
         parts=line.split('SSTROW|',1)[1].split('|')
