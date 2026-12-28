@@ -1,10 +1,17 @@
 import unittest
 import torch
-from .cost55 import S, relocation, components, tradition_cost
+from .cost55 import S, relocation, components, tradition_cost, witnessed
 from .frozen55 import fingerprint
 
 
 class Tests(unittest.TestCase):
+    def test_hook_ambiguity(self):
+        fee=torch.tensor(10000)
+        cases=torch.tensor([[1,20000,2000],[2,20000,0],[2,20000,2000],[2,15000,1500]])
+        e,_,ok=witnessed(fee,fee//10,torch.tensor(True),fee,torch.tensor(0),cases)
+        self.assertEqual(ok.tolist(),[False,False,True,False])
+        self.assertEqual(e.tolist(),[10000,10000,20000,10000])
+
     def test_migration(self):
         e,u,ok=relocation(*map(torch.tensor,([100]*5,[100,100,0,100,100],[1,1,1,1,2],
                                           [1,0,0,0,0],[-35,0,0,35,0],[0,1,0,0,0])))
