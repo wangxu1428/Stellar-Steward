@@ -3,6 +3,17 @@ from . import panel17
 
 
 class Mirror(unittest.TestCase):
+    def test_action_stream(self):
+        from .invest25 import readings
+        plan={'action_mirror':1}
+        battle='SSTWAR19|a|2214.11.01|industry|opening'
+        choice='SSTINV25|a|2214.11.01|hold'
+        stream=battle+'\n'+battle.replace('SST','M25')+'\n'+choice.replace('SST','M25')
+        self.assertEqual(readings(stream,plan),battle+'\n'+choice)
+        self.assertEqual(readings(stream,{}),stream)
+        with self.assertRaises(ValueError):
+            readings(stream.replace('M25WAR19|a|2214.11.01|industry','M25WAR19|a|2214.11.01|balanced'),plan)
+
     def test_stream_boundary_and_single_line_loss(self):
         parts=['BEGIN|2200.01.01','P|food|1.3|0.7','P|alloys|5.2|2.8','END']
         rows=['SSTROW|1|run_c9|pulse|'+p for p in parts]

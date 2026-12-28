@@ -1,4 +1,5 @@
 """Compile the investment frontier into private, tagged single-player AI advice."""
+import re
 from research.invest25 import BUILD, JOBS, OPTIONS, RATES, calendar
 from research.invest25 import rank
 
@@ -11,6 +12,36 @@ TARGETS={'tech_physics_1':'lab','tech_administrative_ai':'lab',
 
 def flag(role,action):
     return 'sst25_'+role+'_'+action
+
+
+def mirror(body):
+    return re.sub(r'log = "SST(?:WAR19|INV25|JOB19)\|[^"]+"',
+                  lambda m:m[0]+' '+m[0].replace('"SST','"M25'),body)
+
+
+def readings(text,plan):
+    if plan.get('action_mirror')!=1:
+        return text
+    lines=[]
+    previous=None
+    for line in text.splitlines():
+        m=re.search(r'(SST|M25)((?:WAR19|INV25|JOB19)\|.*)$',line)
+        if not m:
+            lines.append(line)
+            continue
+        if m[1]=='SST':
+            previous=m[2]
+            lines.append(line)
+            continue
+        if previous!=m[2]:
+            def identity(value):
+                fields=value.split('|')
+                return fields[:4] if fields[0]=='JOB19' else fields[:3]
+            if previous and identity(previous)==identity(m[2]):
+                raise ValueError('Conflicting decision receipts')
+            lines.append('SST'+m[2])
+        previous=None
+    return '\n'.join(lines)
 
 
 def vacancy(role):

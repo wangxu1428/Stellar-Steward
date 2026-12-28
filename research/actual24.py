@@ -102,7 +102,8 @@ def examine(folder, data):
         raise ValueError('Invalid profile')
     log = log.decode('utf8',errors='replace')
     panel = panel17.read(log,plan)
-    modes, hooks = activity(log,months)
+    from lab.invest25 import readings
+    modes, hooks = activity(readings(log,plan),months)
     stats = Counter()
     events = Counter()
     changed = Counter()

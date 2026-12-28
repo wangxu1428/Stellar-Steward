@@ -238,6 +238,11 @@ def check_campaign(path,plan,text,source,game):
         _require(plan.get('management')==1,'unversioned executor')
         from .program import _sprint_sources
         managed,initializer=campaign_files(_sprint_sources(game),plan['decisions'],plan['params']['months'])
+        if plan.get('action_mirror')==1:
+            from .invest25 import mirror,readings
+            name='events/sst_manage19.txt'
+            managed[name]=mirror(managed[name])
+            text=readings(text,plan)
         _require(initializer in source,'wrong managed country initializer')
         expected.update(managed)
     else:

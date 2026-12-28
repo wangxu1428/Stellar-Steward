@@ -44,6 +44,7 @@ def review(path,archive):
     plan=json.loads((path/'plan.json').read_bytes())
     roster=panel17.entries(plan['run_id'],plan['panel'])
     log=(path/'logs/game.log').read_text('utf8',errors='replace')
+    log=invest25.readings(log,plan)
     timeline={k:{} for k in roster} if plan.get('decisions') else {}
     moves=Counter()
     for line in log.splitlines():

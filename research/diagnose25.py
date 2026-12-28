@@ -12,7 +12,8 @@ def explain(profile,archive):
     data=json.loads(archive.read_bytes())
     if data['run']!=plan['run_id'] or len(data['months'])!=plan['params']['months']+1:
         raise ValueError('Wrong archive')
-    modes,_=actual24.activity(log,plan['params']['months'])
+    from lab.invest25 import readings
+    modes,_=actual24.activity(readings(log,plan),plan['params']['months'])
     panel=panel17.read(log,plan)
     initial={}
     p=linked22.Planner()

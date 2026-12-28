@@ -339,6 +339,11 @@ show_startup_game_info="Corona Borealis v4.6"
             from .actions19 import campaign_files
             if not game:raise ValueError('Campaign requires a local game')
             managed,initializer=campaign_files(_sprint_sources(game),extra['decisions'],params['months'])
+            if params['months']==240:
+                from .invest25 import mirror
+                name='events/sst_manage19.txt'
+                managed[name]=mirror(managed[name])
+                extra['action_mirror']=1
             for fn,body in managed.items():
                 _write(folder/fn,body)
             action+='\n'+initializer
