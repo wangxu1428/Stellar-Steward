@@ -24,12 +24,22 @@ def compare(profiles, out, workers=4):
     if report['terminal_save']!=runner.program.date(report['months']*30):
         raise ValueError('Expected monthly campaigns')
     write(out/'outcomes.json',report)
-    write(out/'forecast.json',verify24.verify(paths))
+    forecasts=verify24.verify(paths)
+    write(out/'forecast.json',forecasts)
+    if report['months']==240:
+        from . import calibrate25,ledger25
+        write(out/'calibration.json',calibrate25.freeze(forecasts))
     summaries = {}
     for name,path in zip(names,paths,strict=True):
         decoded = out/(name+'-months.json')
         months24.extract(path,decoded,workers)
-        result = actual24.examine(path,json.loads(decoded.read_bytes()))
+        data=json.loads(decoded.read_bytes())
+        result = actual24.examine(path,data)
+        if report['months']==240:
+            evidence=ledger25.review(path,data)
+            evidence['reminders']=calibrate25.reminders(evidence['rows'])
+            write(out/(name+'-investments.json'),evidence)
+            result['investment']=evidence['stats']
         write(out/(name+'-proposals.json'),result.pop('proposals'))
         summaries[name] = result
     write(out/'checks.json',summaries)
