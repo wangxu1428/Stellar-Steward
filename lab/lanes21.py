@@ -85,7 +85,7 @@ def screen(rev, yards, targets):
     return result
 
 
-def read(path):
+def read(path, *, by_country=False):
     """Parse canonical tab-separated 4.6.2 laboratory saves only."""
     with ZipFile(path) as z:
         info = z.getinfo('gamestate')
@@ -123,9 +123,9 @@ def read(path):
         fleet = _num(ships[_num(base,'station',3)],'fleet',2)
         _require('ship_class=shipclass_starbase\n' in fleets[fleet],'station fleet')
         dock_system[fleet] = station[bid]
-    groups = []
+    groups = {}
     missing = 0
-    for country in records('country').values():
+    for cid,country in records('country').items():
         if '\t\ttype="default"\n' not in country:
             continue
         owned = _block(_block(country,'fleets_manager',2),'owned_fleets',3)
@@ -143,6 +143,6 @@ def read(path):
                 goals.append(system)
             else:
                 missing += 1
-        groups.append((yards,goals))
-    _require(stars and groups and any(g for _,g in groups),'empty sample')
-    return edges,groups,missing
+        groups[cid]=(yards,goals)
+    _require(stars and groups and any(g for _,g in groups.values()),'empty sample')
+    return edges,(groups if by_country else list(groups.values())),missing
