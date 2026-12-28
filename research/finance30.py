@@ -36,13 +36,17 @@ def structure():
     return p,s,qty,divert,lost,legal,indices.astype(np.int64)
 
 
-def solve(cases,horizon=24,device='cpu'):
+def solve(cases,horizon=24,device='cpu',*,no_entry=False):
     import torch
     if not 1<=horizon<=120:
         raise ValueError('Invalid horizon')
     def tensor(x):
         return torch.as_tensor(x,device=device)
     p,s,qty,divert,lost,legal,nxt=map(tensor,structure())
+    if no_entry:
+        # The constrained optimizer may sell and divert but must keep the
+        # economy out of a shortfall and pay every unit due.
+        legal=legal & ((p!=-2)[:,None] | (~lost & ((nxt//WIDTH-2)==-2)))
     cfg=tensor(np.asarray(cases,dtype=np.float32))
     if cfg.ndim!=2 or cfg.shape[1]!=9 or not torch.isfinite(cfg).all():
         raise ValueError('Expected ask, bid, diversion, disruption, default and four stage values')

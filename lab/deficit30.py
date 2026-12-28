@@ -22,6 +22,8 @@ SPECIAL=(('sr_dark_matter',5,None,'ship_speed_reduction'),
 
 
 def cases(mode):
+    if mode=='swing':
+        return CASES[:1]
     return CASES[5:]+SPECIAL if mode.startswith('upkeep') else CASES
 
 
@@ -43,7 +45,11 @@ def install(profile,mode):
             j=len(events)
             events.append(event(j,body))
             lines.extend(f'{p.date(base+t)} = "event ssprobe.{j}"' for t in days)
-        if mode.startswith('upkeep'):
+        if mode=='swing':
+            # Inventory/settlement interventions at frozen quotes, never an actual market fill.
+            modifiers.append(f'{key} = {{ country_civics_alloys_upkeep_add = 40 }}')
+            push('add_resource = { trade = 1500 }',[3])
+        elif mode.startswith('upkeep'):
             tech=resource.removeprefix('sr_')
             modifiers.append(f'{key} = {{ country_civics_{resource}_upkeep_add = {drain} }}')
             modifiers.append(f'{key}_income = {{ country_base_{resource}_produces_add = 1 }}')
@@ -54,12 +60,17 @@ def install(profile,mode):
             modifiers.append(f'{key} = {{ country_base_{resource}_produces_add = -{drain} }}')
         loc.append(f' {key}:0 "Test {resource}"')
         push(f'add_modifier = {{ modifier = {key} days = -1 }} add_resource = {{ {resource} = -50000 }}',[4])
-        if approach and mode in ('invest','upkeep'):
+        if approach and mode in ('invest','upkeep','swing'):
             push(f'''every_situation = {{
               limit = {{ is_situation_type = {sit} NOT = {{ current_situation_approach = {act} }} }}
               set_situation_approach = {act}
             }}''',[34,64])
-        push(f'''remove_modifier = {key} add_resource = {{ {resource} = 300 }}''',[67])
+        if mode=='swing':
+            push('add_resource = { alloys = 125 trade = -650 }',[67,127])
+            push('add_resource = { alloys = -75 trade = 210 }',[97])
+            push(f'remove_modifier = {key}',[157])
+        else:
+            push(f'''remove_modifier = {key} add_resource = {{ {resource} = 300 }}''',[67])
         check=f'''every_situation = {{
              limit = {{ is_situation_type = {sit} }}
              export_trigger_value_to_variable = {{ trigger = situation_progress variable = ssprog }}
@@ -69,7 +80,7 @@ def install(profile,mode):
         push(f'''export_modifier_to_variable = {{ modifier = {measure} variable = ssprod }}
            log = "D30|{resource}|[GetDate]|effect|[This.ssprod]"
            if = {{ limit = {{ has_deficit = {resource} }} log = "D30|{resource}|[GetDate]|deficit|1" }}
-           {check}''',[2,32,36,62,65,95,125,155,185,215,275])
+           {check}''',[2,32,36,62,65,95,125,155,185,215,245,275])
     mc.write_text('\n'.join(modifiers),'utf8')
     locfile=mod/'localisation/english/sst30_l_english.yml'
     locfile.parent.mkdir(parents=True,exist_ok=True)
@@ -79,7 +90,7 @@ def install(profile,mode):
 
 
 def go(node,key,tag,mode):
-    if mode not in ('control','invest','upkeep','upkeep_control') or not (p._ID.fullmatch(tag) and tag.startswith('def30')
+    if mode not in ('control','invest','upkeep','upkeep_control','swing') or not (p._ID.fullmatch(tag) and tag.startswith('def30')
        and re.fullmatch('[0-9a-f]{64}',key)):
         raise ValueError('Invalid isolated test')
     node,game,exe,build=r.installed(node.resolve())
