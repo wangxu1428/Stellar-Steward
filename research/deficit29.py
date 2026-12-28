@@ -34,7 +34,7 @@ def delta(pulse):
 
 
 def project(resource,observations,start=15):
-    """Replay observations at progress checks. Flag the boundary conservatively."""
+    """Flag the boundary conservatively. Zero need not remove modifiers immediately."""
     if resource not in RESOURCES or not 0<number(start)<100:
         raise ValueError('Expected an active monitored situation')
     progress=number(start)
@@ -44,5 +44,5 @@ def project(resource,observations,start=15):
         path.append(float(progress))
         if progress in (0,100):
             break
-    return dict(path=path,cleared=progress==0,default=progress==100,
+    return dict(path=path,at_zero=progress==0,default=progress==100,
                 crossed_first=max([start,*path])>=25)

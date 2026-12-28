@@ -20,7 +20,7 @@ class Recovery(unittest.TestCase):
     def test_control_window(self):
         for name in RESOURCES:
             early=project(name,[Pulse(0,9,10)]*9+[Pulse(4,10,10)]*5)
-            self.assertTrue(early['cleared'])
+            self.assertTrue(early['at_zero'])
             self.assertFalse(early['crossed_first'])
             self.assertTrue(project(name,[Pulse(0,9,10)]*10)['crossed_first'])
             self.assertTrue(project(name,[Pulse(0,1,10)]*17)['default'])
