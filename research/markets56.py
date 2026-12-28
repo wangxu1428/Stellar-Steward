@@ -42,7 +42,7 @@ def clear(b,s,stock,freeze):
     cash=stock[:,6]-reserve
     # The emergency order targets the same three-month shortfall as selection.
     # Selling at most one commodity each month can require several rounds.
-    rescue,_,_=order(at,units,b.fee)
+    rescue,_,_=order(at,units,b.fee,s.lots)
     cash_short=(cash+rescue.sum(1)<0)&(emergency&wanted).any(1)
     # Sell near capacity or when an emergency order is unaffordable.
     ratios=free*1000//b.limit[:,:5].clamp_min(1)
@@ -54,7 +54,7 @@ def clear(b,s,stock,freeze):
     sale=(s.goods==priority.argmax(1,keepdim=True))&seller
     magnitude=excess.clamp_min(0).minimum(torch.where(full,50,10))
     sell=-sale.long()*magnitude
-    credit,volume,post=order(at,sell,b.fee)
+    credit,volume,post=order(at,sell,b.fee,s.lots)
     credit=credit//S*S
     fits=(credit.sum(1)+stock[:,6]<=b.limit[:,6])[:,None]
     sell=sell*fits
@@ -63,11 +63,11 @@ def clear(b,s,stock,freeze):
     received=(credit*fits).sum(1)
     # All ten candidate basket sizes are priced independently with depth.
     candidate=s.candidates*wanted[:,None,:]
-    amount,_,_=order(post[:,None,:],candidate,b.fee[:,None,:])
+    amount,_,_=order(post[:,None,:],candidate,b.fee[:,None,:],s.lots)
     ok=(amount.sum(2)+cash[:,None]+received[:,None])>=0
     possible=(candidate<=units[:,None,:])&ok[:,:,None]
     buy=(candidate*possible).amax(1)
-    debit,delivery,end=order(post,buy,b.fee)
+    debit,delivery,end=order(post,buy,b.fee,s.lots)
     change=torch.zeros_like(stock)
     change[:,:5]=volume+delivery
     change[:,6]=received+debit.sum(1)

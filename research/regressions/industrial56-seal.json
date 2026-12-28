@@ -1,0 +1,37 @@
+{
+  "input": "13e5d3ee96eae9c2e89ff14dc392b28e3d831f99d2ba101b5441e391ab701b99",
+  "groups": {
+    "main": {
+      "digest": "2c2cbd3fbc3758c91c885c12503d672595f565b34798493cff7263d779f0e425",
+      "observed_prefix": "2c2cbd3fbc3758c91c885c12503d672595f565b34798493cff7263d779f0e425",
+      "seconds": 4.919638,
+      "seats": 11,
+      "horizon": 240,
+      "truth": 240
+    },
+    "second": {
+      "digest": "5d4d7f90750084e5d08686918b35dca1b70b3a99ddb907989e2dea07a200c817",
+      "observed_prefix": "748135b7294143320edc7e01e18212a9b01c54760d80c89005e97c29a17db9f6",
+      "seconds": 4.565772,
+      "seats": 5,
+      "horizon": 240,
+      "truth": 120
+    },
+    "later": {
+      "digest": "e6b84a3b2e072248d7eeb006e04be363c30669b8d3d6446637623723bbd5bdf0",
+      "observed_prefix": "e6b84a3b2e072248d7eeb006e04be363c30669b8d3d6446637623723bbd5bdf0",
+      "seconds": 4.488899,
+      "seats": 11,
+      "horizon": 240,
+      "truth": 240
+    },
+    "last": {
+      "digest": "8352a662f0fab7bd64973b22779904fbc6193101c5d04c61d161e0596ae0f2d3",
+      "observed_prefix": "8352a662f0fab7bd64973b22779904fbc6193101c5d04c61d161e0596ae0f2d3",
+      "seconds": 4.640726,
+      "seats": 11,
+      "horizon": 240,
+      "truth": 240
+    }
+  }
+}

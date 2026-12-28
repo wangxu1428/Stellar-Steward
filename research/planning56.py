@@ -11,7 +11,7 @@ LANES=6
 ROLES=8
 BILLS=('surface','fleet','colony','support','outpost','station','base','army','tradition','leader')
 SWITCHES=('processing','households','research_cost','upkeep','trade','market','fleet',
-          'colonies','frontier','sites','technology','growth','tradition','support')
+          'colonies','frontier','sites','technology','growth','tradition','support','stance')
 SCENARIOS=('full',)+tuple('fixed_'+x for x in SWITCHES)+('cautious','urgent')
 
 
@@ -30,7 +30,7 @@ def init(b,scenarios):
     for k in ('productivity ships support in_transit naval_gain outposts network bases power colonies '
               'leaders developing influence_spent outpost_wait station_wait base_wait claim_start '
               'base_start network_start surface_start finished colony_start fleet_start support_start '
-              'techs growth_carry transit_wait develop_wait army army_wait stress').split():
+              'techs growth_carry transit_wait develop_wait army army_wait stress latest').split():
         setattr(s,k,zeros())
     s.stock=x.clone()
     s.unpaid=zeros(8)
@@ -42,6 +42,7 @@ def init(b,scenarios):
     s.picks=b.traditions.clone()
     s.slots=b.jobs[:,:8]+b.vacancies
     s.worlds=b.worlds.clone()
+    s.claim_price=b.outpost.clone()
     s.development=b.development
     s.research=zeros(3)
     s.tech_level=zeros(3)
@@ -155,10 +156,14 @@ def start_space(b,s,f,stock):
     a=~f.frontier
     open_now=(s.outpost_wait==0)&(s.elapsed>=5)
     desired=(s.elapsed+6)*s.urgency//1200
-    claim=a&open_now&(s.claim_start<desired)&(stock[:,5]>=b.adjacent)&(stock[:,4]>=b.outpost)
+    # Scenario for AI-controlled major powers. Reprice the expansionist
+    # stance after ten years, independently of observed changes in the logs.
+    shifted=b.expansionist&~f.stance&(s.elapsed>120)
+    s.claim_price=b.outpost+shifted*10*S
+    claim=a&open_now&(s.claim_start<desired)&(stock[:,5]>=b.adjacent)&(stock[:,4]>=s.claim_price)
     s.outpost_wait+=claim.long()*8
     s.claim_start+=claim
-    stock[:,4]-=claim*b.outpost
+    stock[:,4]-=claim*s.claim_price
     stock[:,5]-=claim*b.adjacent
     s.influence_spent+=claim*b.adjacent
     grant=(s.network_start<s.outposts+1)
@@ -208,7 +213,7 @@ def pay(b,s,f,stock):
     stock[:,1]-=surface
     bills[:,0,1]=surface
     claim,network,base=start_space(b,s,f,stock)
-    bills[:,4,4],bills[:,4,5]=claim*b.outpost,claim*b.adjacent
+    bills[:,4,4],bills[:,4,5]=claim*s.claim_price,claim*b.adjacent
     bills[:,5,1],bills[:,6,4]=network*270*S,base*350*S
     fleet,colony,support=start_ships(b,s,f,stock)
     bills[:,1,4],bills[:,2],bills[:,3,4]=fleet,colony,support
@@ -236,7 +241,8 @@ def progress(s):
     slots=active.sum(1)
     s.slots+=slots*s.units
     s.power+=(slots*s.maintenance).sum(1)
-    s.finished+=done.sum(1)
+    s.latest=done.sum(1)
+    s.finished+=s.latest
     s.site_work.masked_fill_(done,0)
     s.site_clock=(s.site_clock-1).clamp_min(0)
     s.site_gate=(s.site_gate-1).clamp_min(0)
@@ -281,7 +287,7 @@ def staff(b,s,f,arrived,net,missing):
     # settlement moves some into government and services, never into two roles.
     floor=s.population*(8-4*b.hive.long())//100
     available=(s.jobs[:,8]-floor).clamp(0,100)
-    staff_target=arrived*100
+    staff_target=arrived*100+20*s.latest
     allocate=available.minimum(staff_target)
     s.jobs[:,9]+=allocate
     s.jobs[:,8]-=allocate

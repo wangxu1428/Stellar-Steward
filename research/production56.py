@@ -68,6 +68,7 @@ def inputs(seats,device='cpu'):
         raise ValueError('invalid institution fields')
     for name,v in vars(rates(flags,b.bonus)).items():
         setattr(b,name,v)
+    b.expansionist=(flags[:,2]>0)&(b.bonus>0)
     # Additive difficulty allowance. Influence alone is a fixed cap. Do not
     # destroy existing stores if the snapshot implies a larger unknown capacity.
     cap=torch.tensor([25000,15000,15000,15000,15000,1000,50000,10**7])*S
@@ -131,6 +132,8 @@ def payroll(b,s,freeze):
     # Explicit ablations preserve the anchor month and freeze one marginal link.
     f[:,:,3:5]=torch.where(freeze.processing[:,None,None,None],b.cash[:,:,3:5],f[:,:,3:5])
     f[:,1,5]=torch.where(freeze.research_cost[:,None],b.cash[:,1,5],f[:,1,5])
+    specialists=(s.jobs[:,3:8]-b.jobs[:,3:8]).sum(1)+s.jobs[:,9]-b.jobs[:,9]
+    f[:,1,10,3]+=specialists*200*(~b.hive)
     f[:,:,10,3]=torch.where(freeze.households[:,None],b.cash[:,:,10,3],f[:,:,10,3])
     return f
 
@@ -139,8 +142,8 @@ def service(b,s,f,freeze):
     # New corvette-equivalents incur costs separately from observed ship bills,
     # which also include existing civilian ships. No capital charge here.
     ships=s.ships*b.cost
-    f[:,1,11,0]+=ships*1450+s.support*b.cost*1000+8*S*s.in_transit
-    f[:,1,11,4]+=ships*450
+    f[:,1,11,0]+=ships*1050+s.support*b.cost*1000+8*S*s.in_transit
+    f[:,1,11,4]+=ships*350
     f[:,1,11,6]+=ships*250
     f[:,1,11]=torch.where(freeze.upkeep[:,None],b.service,f[:,1,11])
     # A station bundle represents several deposits. Survey and payments live
@@ -149,7 +152,7 @@ def service(b,s,f,freeze):
     f[:,0,12,1]+=stations*4*S
     f[:,0,12,0]+=stations*2*S
     f[:,0,12,8:]+=stations[:,None]*S//2
-    f[:,1,12,0]+=(s.outposts+3*s.network+3*s.bases)*S
+    f[:,1,12,0]+=(s.outposts+2*s.network+3*s.bases)*S
     f[:,1,13,0]+=(s.power+4*s.colonies)*S
     f[:,1,14,7]+=s.leaders*2*S
     f[:,0,14,5]+=s.naval_gain.clamp_max(150)*S//75

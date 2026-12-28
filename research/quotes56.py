@@ -34,13 +34,14 @@ def walk(level,lots):
     return gross,torch.where(positive,end,-end)
 
 
-def order(level,lots,fee):
+def order(level,lots,fee,lot_size=None):
     """Cash delta, inventory delta and final deviation. Positive lots are purchases."""
     base,result=walk(level,lots)
     direction=lots.sign()
     value=base*(100+direction*fee)//100
-    units=ALL_LOTS[:level.size(-1)]
-    return -direction*value,lots*level.new_tensor(units)*S,result
+    if lot_size is None:
+        lot_size=level.new_tensor(ALL_LOTS[:level.size(-1)])*S
+    return -direction*value,lots*lot_size,result
 
 
 def fees(quote):
