@@ -10,7 +10,7 @@ import zipfile
 from .panel17 import entries
 
 
-def hooks(tag,rows):
+def hooks(tag,rows,*,legacy=False):
     events=['namespace = ssttrace']
     actions=[]
     for i,(hook,scope,kind) in enumerate((
@@ -22,7 +22,9 @@ def hooks(tag,rows):
         for key in entries(tag,rows):
             fields='|'.join('[This.scriptval__sstobs_stock_'+r+']'
                             for r in ('energy','unity','alloys','influence'))
-            amount='|[Root.local_pop_amount]' if kind=='move' else ''
+            # 4.6.2 emits an unknown-property warning and an empty field for
+            # this legacy localization. Preserve historical sources for audit.
+            amount=('|[Root.local_pop_amount]' if legacy else '|') if kind=='move' else ''
             clauses.append(f'''if = {{
                 limit = {{ has_country_flag = sstpanel_{key} }}
                 log = "SSTTRACE|{key}|[GetDate]|{kind}|{fields}{amount}"
@@ -218,7 +220,7 @@ def check_campaign(path,plan,text,source,game):
     """Check loaded scripts against the same budget sources and panel identity."""
     from . import runner
     folder=path/'mod/stellar_steward_observer'
-    expected=hooks(plan['run_id'],plan['panel'])
+    expected=hooks(plan['run_id'],plan['panel'],legacy='move_trace_version' not in plan)
     if plan['params']['controller']!='native':
         _require(plan.get('management')==1,'unversioned executor')
         from .program import _sprint_sources

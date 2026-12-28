@@ -317,6 +317,7 @@ show_startup_game_info="Corona Borealis v4.6"
         if template=='campaign':
             from .actions19 import hooks
             files.update(hooks(tag,extra['panel']))
+            extra['move_trace_version']=2
             if monthly:
                 from . import fleets24
                 files.update(fleets24.hooks())
