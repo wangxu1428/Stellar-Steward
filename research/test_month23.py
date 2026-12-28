@@ -6,6 +6,19 @@ from .test_linked22 import fixture
 
 
 class Settlements(unittest.TestCase):
+    def test_lane_closure_changes_eligibility_without_changing_cash_dates(self):
+        x = fixture()
+        c = Monthly(l.Planner(), range(3), x)
+        x['yard'][0, 0] = 0
+        c.settle(range(3), x)
+        self.assertEqual(c.mode, 'shift')
+        self.assertFalse(c._state['reinforce'][0,1,0])
+        replay22.check(c.snapshot(), c.planner.full(x))
+        x['yard'][0, 0] = 2
+        c.settle(range(3), x)
+        self.assertEqual(c.mode, 'rescheduled')
+        replay22.check(c.snapshot(), c.planner.full(x))
+
     def test_forward_reverse_and_reschedule(self):
         p = l.Planner()
         old = fixture()

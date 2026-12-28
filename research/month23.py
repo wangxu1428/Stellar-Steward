@@ -90,9 +90,16 @@ class Monthly(link.Cache):
                 from . import warp23
             else:
                 import warp23
-        if yard and gpu:
+        # Eligibility can change even when dated outflows do not. Only the
+        # two start columns feed flow. Compare these after scheduling so a
+        # change from one free lane to none still updates admissibility.
+        reschedule = yard
+        if yard and xp is np:
+            reschedule = not np.array_equal(data['reinforce'][:, :, 1:3],
+                                            prev['reinforce'][:, :, 1:3])
+        if reschedule and gpu:
             data['flow'] = warp23.project_gpu(p, data)
-        elif yard:
+        elif reschedule:
             data['flow'] = p.flow(*(data[k] for k in link.DEPS['flow']))
         else:
             data['flow'] = _shift(p, prev, data)
@@ -105,6 +112,6 @@ class Monthly(link.Cache):
             data['runway'] = p.runway(data['flow'], data['orders'])
         data['choice'] = p.choice(*(data[k] for k in link.DEPS['choice']))
         self._state = data
-        self.mode = 'rescheduled' if yard else 'shift'
+        self.mode = 'rescheduled' if reschedule else 'shift'
         self.counts = counts
         return counts.copy()
