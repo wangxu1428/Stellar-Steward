@@ -100,7 +100,7 @@ def verify(profile,controller,*,separate_close=False):
     launch=_read(path/'launch.json')
     result=_read(path/'result.json')
     args=plan['params']
-    _check(controller in PROFILES and plan['template']=='decade' and args['controller']==controller
+    _check(controller in PROFILES and plan['template'] in ('decade','campaign') and args['controller']==controller
            and args['months']==120 and args['random']=='saved','Unexpected experiment')
     _check(launch['build_hash']==runner.installed(path.parents[1])[3],'Executable changed')
     report=audit.audit(path,fixtures=False)
@@ -137,6 +137,11 @@ def verify(profile,controller,*,separate_close=False):
         source=runner.local(path/'mod/stellar_steward_observer/events/sstlab_events.txt').read_text('utf8')
         _check(script in source,'Strategy body changed')
     markers=_markers(text,plan['run_id'],decisions)
+    execution={}
+    if plan['template']=='campaign':
+        from .actions19 import check_campaign
+        body=runner.local(path/'mod/stellar_steward_observer/events/sstlab_events.txt').read_text('utf8')
+        execution=check_campaign(path,plan,text,body,path.parents[1]/'bin')
     rows={}
     openings={}
     for key,(country,frames) in ledgers.items():
@@ -154,14 +159,17 @@ def verify(profile,controller,*,separate_close=False):
         openings[cid]=frames[0]
     _check(runner.digest(terminal)==final['sha256'] and runner.digest(path/'logs/game.log')==report['log_hash'],
            'Evidence changed during check')
-    return dict(signature=(args['baseline'],args['replicate'],launch['build_hash'],seed['version'],
-                           launch['flags'],plan['panel_rule'],plan['trend_rule']),
+    return dict(template=plan['template'],execution=execution,
+                signature=(args['baseline'],args['replicate'],launch['build_hash'],seed['version'],
+                           launch['flags'],plan['panel_rule'],plan['trend_rule'],plan['template']),
                 openings=openings,rows=rows)
 
 
 def compare(arms):
     _check(set(arms)=={'native'} or set(arms)==set(PROFILES),'Missing trial')
     baseline=arms['native']
+    _check(all(r.get('template')==baseline.get('template') for r in arms.values()),
+           'Cannot mix campaign and decade')
     rows=[]
     for name,arm in arms.items():
         _check(arm['signature']==baseline['signature'] and arm['openings']==baseline['openings']
@@ -178,7 +186,8 @@ def compare(arms):
         totals={k:round(math.fsum(r[k] for r in trials),5) for k in DELTA_FIELDS}
         totals['outcomes']=dict(Counter(r['outcome'] for r in trials))
         summary[name]=totals
-    return dict(version=baseline['signature'][3],months=120,empires=len(baseline['rows']),
+    return dict(version=baseline['signature'][3],template=baseline.get('template','decade'),
+                months=120,empires=len(baseline['rows']),
                 first_settlement='2200.02.01',last_settlement='2210.01.01',terminal_save='2210.01.02',
                 paired_single_galaxy=True,causal_effect_proven=False,summary=summary,rows=rows)
 
