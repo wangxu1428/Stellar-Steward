@@ -6,6 +6,7 @@ Rows are independent. Budget buckets refer to lab.industry56.SECTORS.
 from types import SimpleNamespace
 import torch
 from .ledger54 import S
+from .doctrine56 import rates
 
 BASKET=('energy','minerals','food','consumer_goods','alloys','influence','trade','unity')
 SEATS=10
@@ -16,7 +17,7 @@ INPUTS={'authority','origin','stock','cash','initial','net','traditions','conver
 
 
 def inputs(seats,device='cpu'):
-    if not seats or any(set(d) not in (INPUTS,INPUTS|{'market'}) for d in seats):
+    if not seats or any(set(d)-{'market','doctrine'}!=INPUTS for d in seats):
         raise ValueError('only opening values may enter the economy')
     specs={'stock':(8,),'cash':(2,18,RESOURCES),'net':(RESOURCES,),'initial':(15,),
            'conversion':(8,),'vacancies':(8,),'bonus':(),'shipyards':(),'ship_wait':(),
@@ -60,6 +61,13 @@ def inputs(seats,device='cpu'):
     b.naval=b.initial[:,1]
     b.military=b.initial[:,3]
     b.cost=100-40*b.bonus
+    flags=torch.as_tensor([x.get('doctrine',[0]*16) for x in seats])
+    if (flags.dtype!=torch.int64 or flags.shape!=(len(seats),16) or
+            (flags<0).any() or (flags>8).any() or (flags[:,0]>3).any() or
+            (flags[:,[1,2,3,4,5,14,15]]>1).any()):
+        raise ValueError('invalid institution fields')
+    for name,v in vars(rates(flags,b.bonus)).items():
+        setattr(b,name,v)
     # Additive difficulty allowance. Influence alone is a fixed cap. Do not
     # destroy existing stores if the snapshot implies a larger unknown capacity.
     cap=torch.tensor([25000,15000,15000,15000,15000,1000,50000,10**7])*S

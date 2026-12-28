@@ -32,9 +32,8 @@ def digest(t):
 def start(path,name):
     # No path or history is passed to simulate().
     path=Path(path)
-    file=path/'opening-market.xz'
-    if not file.is_file():
-        file=path/'starts.xz'
+    file=next((path/k for k in ('opening-flags.xz','opening-market.xz','starts.xz')
+               if (path/k).is_file()),path/'opening-flags.xz')
     raw=json.loads(lzma.decompress(file.read_bytes()))
     return raw[name]
 

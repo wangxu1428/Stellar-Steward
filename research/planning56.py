@@ -42,6 +42,7 @@ def init(b,scenarios):
     s.picks=b.traditions.clone()
     s.slots=b.jobs[:,:8]+b.vacancies
     s.worlds=b.worlds.clone()
+    s.development=b.development
     s.research=zeros(3)
     s.tech_level=zeros(3)
     s.elapsed=0
@@ -107,7 +108,7 @@ def site_plan(b,s,f):
     # New specialized zones add a periodic infrastructure bill. Its estimate
     # is paid together with the site, never again on completion.
     expansion=((s.surface_start+1)%6==0)
-    price=(pick*s.costs).sum(1)+expansion*850*S
+    price=((pick*s.costs).sum(1)+expansion*850*S)*b.construction//100
     spare=s.jobs[:,8]-s.population*(8-4*b.hive.long())//100
     need=(weight.amax(1)>0)&(spare>=0)&~f.sites
     return need,price,free,pick,expansion
@@ -132,9 +133,9 @@ def preview(b,s,f):
     need,price,free,_,_=site_plan(b,s,f)
     s.site_need=price*(need&free.any(1))
     _,colony,support,fleet=ship_plan(b,s,f)
-    s.ship_need=b.cost*S*(2*colony+support)+115*b.cost*S//100*fleet
-    s.colony_need[:,0]=(2+3*b.hive.long())*b.cost*S*colony
-    s.colony_need[:,1]=2*(~b.hive)*b.cost*S*colony
+    s.ship_need=2*b.colonizer*S*colony+b.hull*S*support+115*b.hull*S//100*fleet
+    s.colony_need[:,0]=(2+3*b.hive.long())*b.colonizer*S*colony
+    s.colony_need[:,1]=2*(~b.hive)*b.colonizer*S*colony
 
 
 def start_surface(b,s,f,stock):
@@ -154,12 +155,12 @@ def start_space(b,s,f,stock):
     a=~f.frontier
     open_now=(s.outpost_wait==0)&(s.elapsed>=5)
     desired=(s.elapsed+6)*s.urgency//1200
-    claim=a&open_now&(s.claim_start<desired)&(stock[:,5]>=75*S)&(stock[:,4]>=100*S)
+    claim=a&open_now&(s.claim_start<desired)&(stock[:,5]>=b.adjacent)&(stock[:,4]>=b.outpost)
     s.outpost_wait+=claim.long()*8
     s.claim_start+=claim
-    stock[:,4]-=claim*100*S
-    stock[:,5]-=claim*75*S
-    s.influence_spent+=claim*75*S
+    stock[:,4]-=claim*b.outpost
+    stock[:,5]-=claim*b.adjacent
+    s.influence_spent+=claim*b.adjacent
     grant=(s.network_start<s.outposts+1)
     station=a&grant&(s.station_wait==0)&(stock[:,1]>=270*S+(-s.net[:,1]).clamp_min(0))
     s.station_wait+=station.long()*7
@@ -176,19 +177,19 @@ def start_space(b,s,f,stock):
 
 def start_ships(b,s,f,stock):
     free,need,service,requested=ship_plan(b,s,f)
-    # Common cost modifier is applied to shipyard purchases only.
+    # Colony ships take a specific adjustment on top of general hull prices.
     colony=torch.zeros_like(stock)
-    colony[:,2]=(2+3*b.hive.long())*b.cost*S
-    colony[:,3]=2*(~b.hive)*b.cost*S
-    colony[:,4]=2*b.cost*S
+    colony[:,2]=(2+3*b.hive.long())*b.colonizer*S
+    colony[:,3]=2*(~b.hive)*b.colonizer*S
+    colony[:,4]=2*b.colonizer*S
     after,ok,price=settle(stock,colony*need[:,None])
     launch=ok&need
     stock.copy_(after)
     # Service vessels and combat ships share lanes and compete with colony ships.
     reserve=(-s.net[:,4]).clamp_min(0)
-    attendant=service&(stock[:,4]>=b.cost*S+reserve)
-    stock[:,4]-=attendant*b.cost*S
-    rate=115*b.cost*S//100
+    attendant=service&(stock[:,4]>=b.hull*S+reserve)
+    stock[:,4]-=attendant*b.hull*S
+    rate=115*b.hull*S//100
     fleet=requested&(stock[:,4]>=rate+reserve)
     stock[:,4]-=rate*fleet
     tag=launch.long()*2+attendant.long()*3+fleet.long()
@@ -197,7 +198,7 @@ def start_ships(b,s,f,stock):
     s.fleet_start+=fleet
     s.support_start+=attendant
     s.colony_start+=launch
-    return rate*fleet,price,attendant*b.cost*S
+    return rate*fleet,price,attendant*b.hull*S
 
 
 def pay(b,s,f,stock):
@@ -207,7 +208,7 @@ def pay(b,s,f,stock):
     stock[:,1]-=surface
     bills[:,0,1]=surface
     claim,network,base=start_space(b,s,f,stock)
-    bills[:,4,4],bills[:,4,5]=claim*100*S,claim*75*S
+    bills[:,4,4],bills[:,4,5]=claim*b.outpost,claim*b.adjacent
     bills[:,5,1],bills[:,6,4]=network*270*S,base*350*S
     fleet,colony,support=start_ships(b,s,f,stock)
     bills[:,1,4],bills[:,2],bills[:,3,4]=fleet,colony,support
@@ -242,7 +243,7 @@ def progress(s):
     arrived=s.develop_wait==1
     s.colonies+=arrived
     s.worlds+=arrived
-    s.develop_wait=(s.develop_wait-1).clamp_min(0)+(s.transit_wait==1)*24
+    s.develop_wait=(s.develop_wait-1).clamp_min(0)+(s.transit_wait==1)*s.development
     s.developing=(s.develop_wait>0).long()
     done=s.ship_clock==1
     s.transit_wait=(s.transit_wait-1).clamp_min(0)+(done&(s.ship_work==2)).sum(1)*6
