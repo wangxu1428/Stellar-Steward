@@ -54,8 +54,11 @@ def init(b,scenarios):
     s.goods=values(range(5))
     s.lots=values([100,100,100,50,25])*S
     s.reserve=values([300,160,300,140,100])*S
-    s.book=zeros(5)+10000
+    s.book=10000+torch.div(b.depth,1000,rounding_mode='trunc')
+    s.cooldown=zeros(5)
+    s.candidates=values(range(1,11))[:,:,None]
     s.ship_need=zeros()
+    s.colony_need=zeros(2)
     s.site_need=zeros()
     s.roles=values(range(ROLES))
     s.enabled=(b.jobs[:,:8]>0)|(s.roles==7)
@@ -110,14 +113,28 @@ def site_plan(b,s,f):
     return need,price,free,pick,expansion
 
 
+def ship_plan(b,s,f):
+    # Market demand and admission share the same actual lanes and priorities.
+    free=(s.ship_clock==0)&(s.lanes<(b.shipyards+s.bases)[:,None])&(s.ship_gate==0)[:,None]
+    available=free.any(1)
+    active=(s.transit_wait==0)&(s.develop_wait==0)&(s.ship_work!=2).all(1)
+    colony=available&(s.colony_start<(s.outposts+3)//5)&~f.colonies&active
+    support_target=(s.outposts//3+1).minimum(s.support_goal+s.bases)
+    support=available&~colony&(s.support_start<support_target)&~f.support
+    target=(s.elapsed+12)*s.urgency//480
+    capacity=35+30*s.worlds+25*(s.bases+b.starbases)+s.outposts*3
+    fleet=(available&~colony&~support&(s.fleet_start<target)&
+           (b.naval+s.naval_gain<capacity*(1+b.bonus))&~f.fleet)
+    return free,colony,support,fleet
+
+
 def preview(b,s,f):
     need,price,free,_,_=site_plan(b,s,f)
     s.site_need=price*(need&free.any(1))
-    available=(s.ship_gate==0)&(s.ship_clock==0).any(1)&(b.shipyards+s.bases>0)
-    active=(s.transit_wait==0)&(s.develop_wait==0)&(s.ship_work!=2).all(1)
-    colony=(s.colony_start<(s.outposts+3)//5)&~f.colonies&active
-    fleet=(s.fleet_start<(s.elapsed+12)*s.urgency//480)&~f.fleet
-    s.ship_need=(2*b.cost*S*colony+115*b.cost*S//100*fleet)*available
+    _,colony,support,fleet=ship_plan(b,s,f)
+    s.ship_need=b.cost*S*(2*colony+support)+115*b.cost*S//100*fleet
+    s.colony_need[:,0]=(2+3*b.hive.long())*b.cost*S*colony
+    s.colony_need[:,1]=2*(~b.hive)*b.cost*S*colony
 
 
 def start_surface(b,s,f,stock):
@@ -158,29 +175,21 @@ def start_space(b,s,f,stock):
 
 
 def start_ships(b,s,f,stock):
-    free=(s.ship_clock==0)&(s.lanes<(b.shipyards+s.bases)[:,None])&(s.ship_gate==0)[:,None]
-    can=free.any(1)
-    inactive=((s.transit_wait==0)&(s.develop_wait==0)&(s.ship_work!=2).all(1))
+    free,need,service,requested=ship_plan(b,s,f)
     # Common cost modifier is applied to shipyard purchases only.
-    wave=(s.outposts+3)//5
-    need=(s.colony_start<wave)&inactive&~f.colonies
     colony=torch.zeros_like(stock)
     colony[:,2]=(2+3*b.hive.long())*b.cost*S
     colony[:,3]=2*(~b.hive)*b.cost*S
     colony[:,4]=2*b.cost*S
-    after,ok,price=settle(stock,colony*(can&need)[:,None])
-    launch=ok&can&need
+    after,ok,price=settle(stock,colony*need[:,None])
+    launch=ok&need
     stock.copy_(after)
     # Service vessels and combat ships share lanes and compete with colony ships.
-    support_target=(s.outposts//3+1).minimum(s.support_goal+s.bases)
-    attendant=can&~launch&(s.support_start<support_target)&(stock[:,4]>=2*b.cost*S)&~f.support
+    reserve=(-s.net[:,4]).clamp_min(0)
+    attendant=service&(stock[:,4]>=b.cost*S+reserve)
     stock[:,4]-=attendant*b.cost*S
     rate=115*b.cost*S//100
-    target=(s.elapsed+12)*s.urgency//480
-    capacity=35+30*s.worlds+25*(s.bases+b.starbases)+s.outposts*3
-    requested=(s.fleet_start<target)&(b.naval+s.naval_gain<capacity*(1+b.bonus))&~f.fleet
-    reserve=need*2*b.cost*S+(-s.net[:,4]).clamp_min(0)
-    fleet=can&~launch&~attendant&requested&(stock[:,4]>=rate+reserve)
+    fleet=requested&(stock[:,4]>=rate+reserve)
     stock[:,4]-=rate*fleet
     tag=launch.long()*2+attendant.long()*3+fleet.long()
     duration=2+10*launch.long()

@@ -16,7 +16,7 @@ INPUTS={'authority','origin','stock','cash','initial','net','traditions','conver
 
 
 def inputs(seats,device='cpu'):
-    if not seats or any(set(d)!=INPUTS for d in seats):
+    if not seats or any(set(d) not in (INPUTS,INPUTS|{'market'}) for d in seats):
         raise ValueError('only opening values may enter the economy')
     specs={'stock':(8,),'cash':(2,18,RESOURCES),'net':(RESOURCES,),'initial':(15,),
            'conversion':(8,),'vacancies':(8,),'bonus':(),'shipyards':(),'ship_wait':(),
@@ -30,6 +30,13 @@ def inputs(seats,device='cpu'):
             raise ValueError('negative opening field '+k)
         batch[k]=raw
     b=SimpleNamespace(**batch)
+    market=torch.as_tensor([x.get('market',[30,0,0,0,0,0]) for x in seats])
+    if (market.dtype!=torch.int64 or market.shape!=(len(seats),6) or
+            ((market[:,0]<5)|(market[:,0]>95)).any() or
+            ((market[:,1:]< -80*S)|(market[:,1:]>400*S)).any()):
+        raise ValueError('opening market')
+    b.fee=market[:,:1]
+    b.depth=market[:,1:]
     b.valid=b.stock>=0
     if (b.stock< -1).any() or (~b.valid[:,[0,1,2,4,5,6,7]]).any():
         raise ValueError('unexpected stock mask')

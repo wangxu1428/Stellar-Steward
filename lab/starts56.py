@@ -8,7 +8,8 @@ import re
 from .windows56 import plan,write,source
 from .industry56 import ROLES
 from . import jobs24,queues24
-from .industry56 import table,scalar
+from .industry56 import table,scalar,block
+from .marketdepth56 import read_market
 
 ROUTES={'main':'ga25an','second':'dec18n','later':'ga25dr','last':'ga25dr'}
 
@@ -55,7 +56,20 @@ def environment(s,roster):
     return difficulty,context
 
 
-def export(node,long,out):
+def prices(s,roster):
+    ids=sorted(x['country_id'] for x in roster)
+    index=read_market(s,ids,True)
+    countries=table(s,b'country')
+    values=[]
+    for i,cid in enumerate(ids):
+        traditions=block(countries[cid],b'traditions')
+        fees=sum(key in traditions for key in (b'tr_logistics_4',b'tr_mercantile_insider_trading',
+                                               b'tr_versatility_adaptive_programming'))
+        values.append([max(5,30-10*fees),*index[i,2,:5].tolist()])
+    return values
+
+
+def export(node,long,out,with_market=False):
     initial=json.loads(lzma.decompress((out/'openings.xz').read_bytes()))
     if set(initial)!=set(ROUTES):
         raise ValueError('unknown opening')
@@ -70,15 +84,21 @@ def export(node,long,out):
         elif name=='last':
             path=long/'snapshots'/('autosave_'+date+'.sav')
         state=source((path,seed,date))
-        entry['difficulty'],extra=environment(state,plan(node,label)['panel'])
+        panel=plan(node,label)['panel']
+        entry['difficulty'],extra=environment(state,panel)
+        if with_market:
+            for fields,market in zip(extra,prices(state,panel),strict=True):
+                fields['market']=market
         for seat,inputs in zip(entry['empires'],extra,strict=True):
             seat.update(inputs)
-    write(out/'starts.xz',lzma.compress(json.dumps(initial,separators=(',',':')).encode()))
+    name='opening-market.xz' if with_market else 'starts.xz'
+    write(out/name,lzma.compress(json.dumps(initial,separators=(',',':')).encode()))
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for arg in ('node','long','out'):
         p.add_argument(arg,type=Path)
+    p.add_argument('--with-market',action='store_true')
     a=p.parse_args()
-    export(a.node,a.long,a.out)
+    export(a.node,a.long,a.out,a.with_market)

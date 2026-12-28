@@ -5,7 +5,7 @@ import torch
 from .industrial56 import inputs,init,accounts,clear,pay,progress,staff,simulate,split,S,verify,month
 from .production56 import close,convert,fund,payroll,capacity_ratio
 from .markets56 import quotes,settle
-from .planning56 import admit,start_ships,start_surface
+from .planning56 import admit,start_ships,start_surface,preview
 
 
 def sample(hive=False):
@@ -242,12 +242,27 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(int(net[0,3]),0)
 
     def test_unserved_obligations_persist_in_record(self):
-        b,s,f=initialize()
+        b,s,f=initialize(False,'fixed_market')
         b.cash[:,1,14,0]=600*S
         for _ in range(3):
             month(b,s,f)
         self.assertGreater(int(s.unpaid[0,0]),0)
         self.assertGreater(int(s.consecutive[0,0]),1)
+
+    def test_market_delays_but_does_not_hide_exhaustion(self):
+        b,s,f=initialize()
+        b.cash[:,1,14,0]=600*S
+        energy_imports=0
+        for _ in range(3):
+            record,errors=month(b,s,f)
+            self.assertFalse(errors.any())
+            energy_imports+=int(split(record)['trade'][0,0])
+        self.assertGreater(energy_imports,0)
+        self.assertEqual(int(s.unpaid[0,0]),0)
+        for _ in range(2):
+            month(b,s,f)
+        self.assertGreater(int(s.unpaid[0,0]),0)
+        self.assertEqual(int(s.consecutive[0,0]),2)
 
     def test_frozen_quote_stays_fixed(self):
         b,s,f=initialize(False,'fixed_market')
@@ -264,3 +279,47 @@ class ForecastTests(unittest.TestCase):
         s.stock[:,6]=800*S
         record,_=month(b,s,f)
         self.assertGreater(int(split(record)['trade'][0,1]),0)
+
+    def test_only_open_yards_request_metal(self):
+        b,s,f=initialize()
+        s.outposts.fill_(2)
+        s.ship_clock[0,0]=5
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),0)
+        s.ship_clock.zero_()
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),200*S)
+        start_ships(b,s,f,s.stock)
+        self.assertEqual(int(s.colony_start),1)
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),0)
+
+    def test_support_and_capacity_request(self):
+        b,s,f=initialize()
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),100*S)
+        f.support.fill_(True)
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),115*S)
+        s.naval_gain.fill_(999)
+        preview(b,s,f)
+        self.assertEqual(int(s.ship_need),0)
+
+    def test_liquidation_needs_real_emergency(self):
+        b,s,f=initialize()
+        s.stock[0,1]=0
+        s.stock[0,6]=0
+        delta=clear(b,s,s.stock,f)
+        self.assertEqual(int(delta.abs().sum()),0)
+        s.stock[0,0]=b.limit[0,0]
+        self.assertLess(int(clear(b,s,s.stock,f)[0,0]),0)
+
+    def test_multi_row_no_cross_financing(self):
+        b=inputs([sample(),sample(),sample(True)])
+        s,f=init(b,['full']*3)
+        s.stock[:,1]=0
+        s.stock[:,6]=torch.tensor([3000,0,850])*S
+        delta=clear(b,s,s.stock,f)
+        self.assertEqual(delta[:,1].tolist(),[1000*S,0,100*S])
+        self.assertEqual(int(delta[1].abs().sum()),0)
+        self.assertTrue(((s.stock+delta)>=0).all())
