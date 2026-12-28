@@ -1,6 +1,7 @@
 """Reload a synthetic rank-eight adapter. Execute only bounded simulation calls."""
 import json
 import argparse
+import copy
 from pathlib import Path
 import time
 import torch
@@ -64,9 +65,7 @@ def kv_test(tok,model):
         t=now()
         for x in inputs:
             if use_cache:
-                cache.crop(length)
-                y=model.model(input_ids=x,past_key_values=cache,use_cache=True)
-                cache.crop(length)
+                y=model.model(input_ids=x,past_key_values=copy.deepcopy(cache),use_cache=True)
             else:
                 y=model.model(input_ids=torch.cat((prefix,x),1),use_cache=False)
             scores.append(F.linear(y.last_hidden_state[:,-1],model.lm_head.weight[49:57]))

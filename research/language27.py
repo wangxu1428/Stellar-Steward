@@ -51,7 +51,7 @@ def open_model(path):
     return tokenizer,model
 
 
-def capture(model,tok,rows,bs=64):
+def capture(model,tok,rows,bs=64,render=prompt):
     """Cache last-token activation and residual, sufficient for a final down_proj update."""
     cache={}
     def hook(key):
@@ -65,7 +65,7 @@ def capture(model,tok,rows,bs=64):
     try:
         start=now()
         for j in range(0,len(rows),bs):
-            batch=tok([PREFIX+prompt(x) for x in rows[j:j+bs]],return_tensors='pt',padding=True).to('cuda')
+            batch=tok([PREFIX+render(x) for x in rows[j:j+bs]],return_tensors='pt',padding=True).to('cuda')
             tokens+=batch.input_ids.numel()
             with torch.no_grad():
                 y=model.model(**batch,use_cache=False).last_hidden_state[:,-1]

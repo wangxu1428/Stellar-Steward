@@ -18,10 +18,11 @@ MENU={(t,b):[(ROLES.index(r),('local','cross','build').index(a))
       for t in range(240) for b in (0,1)}
 
 
-def state(i):
+def state(i,*,hard=None):
     rng=random.Random(817230+i)
     r=rng.randint
-    hard=i>=6144
+    if hard is None:
+        hard=i>=6144
     m,e,c,a=r(400,1800),r(0,1300),r(0,500),r(0,600)
     spare,slots=r(2,8),r(0,255)
     mi,ei,ci,base=r(10,32),r(4,18),r(3,12),r(25,90)
