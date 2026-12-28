@@ -17,7 +17,7 @@ def upwards(x,n,step,limit):
     return area,(x+n*step).clamp_max(limit)
 
 
-def walk(level,lots):
+def walk(level,lots,*,fractional=False):
     """Return gross value before fees and terminal deviation. Lots are signed."""
     # At zero the direction of travel selects the branch. The first leg
     # stops as it crosses zero. The second stops at the relevant price cap.
@@ -29,7 +29,13 @@ def walk(level,lots):
     limit=torch.where(positive,CEILING,-FLOOR)
     initial=n.minimum(((-start+first-1)//first).clamp_min(0))
     first_area=initial*start+first*(initial*(initial-1)//2)
-    tail,end=upwards(start+initial*first,n-initial,last,limit)
+    pivot=start+initial*first
+    if fractional:
+        # Price each lot at entry, but split its *impact* at the reference
+        # price. Keep the original integral rule for the sealed v2 forecast.
+        to_par=(-start*S)//first
+        pivot=torch.where((start<0)&(pivot>0),(initial*S-to_par)*last//S,pivot)
+    tail,end=upwards(pivot,n-initial,last,limit)
     gross=n*(100*S)+torch.where(positive,first_area+tail,-first_area-tail)
     return gross,torch.where(positive,end,-end)
 
