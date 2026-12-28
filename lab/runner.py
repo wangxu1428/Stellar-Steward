@@ -312,13 +312,13 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         write(profile/'launch.json',receipt)
         journal=Journal(profile,plan)
         if monthly:
-            from .archive24 import Capture
+            from .archive24 import BackgroundPoll, Capture
             sampler=Capture(profile,params['months'])
             prior_heartbeat=heartbeat
             def heartbeat():
                 if prior_heartbeat is not None:
                     prior_heartbeat()
-                sampler.poll()
+                tick()
         marker=game/'userdir.txt'
         dest=profile.as_posix().encode('ascii')
         with marker.open('xb') as output:output.write(dest)
@@ -328,7 +328,12 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         try:
             process=_start(exe,flags)
             write(profile/'child.json',{'pid':process.pid,'launch':utc()})
-            journal.wait(process,heartbeat=heartbeat,total=total)
+            if monthly:
+                with BackgroundPoll(sampler.poll) as tick:
+                    journal.wait(process,heartbeat=heartbeat,total=total)
+                heartbeat=prior_heartbeat
+            else:
+                journal.wait(process,heartbeat=heartbeat,total=total)
         finally:
             if process is not None:reason=_stop(process)
             if local(marker).read_bytes()!=dest:raise ExperimentError('Profile marker changed')

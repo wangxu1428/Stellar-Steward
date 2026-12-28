@@ -1,5 +1,6 @@
 """Private, read-only monthly snapshots from an isolated campaign profile."""
 from hashlib import sha256
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
 from pathlib import Path
@@ -21,11 +22,40 @@ def validate(blob, name):
         if sorted(z.namelist()) != ['gamestate', 'meta']:
             raise ValueError('Unexpected save layout')
         for key in ('gamestate', 'meta'):
-            header = z.read(key)[:4096]
+            # Keep only the header but reach EOF for the complete ZIP CRC.
+            with z.open(key) as src:
+                header=src.read(4096)
+                while src.read(512*1024):
+                    pass
             match = re.search(rb'^date="([0-9.]+)"\r?$', header, re.M)
             if (not match or b'v4.6.2"' not in header[:80] or
                     name != 'autosave_'+match[1].decode('ascii')+'.sav'):
                 raise ValueError('Wrong internal save date or build')
+
+
+class BackgroundPoll:
+    """One in-flight scan. A final synchronous scan still checks all expected names."""
+    def __init__(self, poll):
+        self.poll=poll
+        self.pending=None
+
+    def __enter__(self):
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='monthly-snapshot')
+        return self
+
+    def __call__(self):
+        if self.pending is not None:
+            if not self.pending.done():
+                return False
+            previous,self.pending=self.pending,None
+            previous.result()
+        self.pending=self.pool.submit(self.poll)
+        return True
+
+    def __exit__(self,*exc):
+        self.pool.shutdown(wait=True)
+        if self.pending is not None:
+            self.pending.result()
 
 
 class Capture:

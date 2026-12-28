@@ -2,6 +2,7 @@ import json
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from zipfile import ZipFile
 from . import archive24 as a, fleets24, program
@@ -16,6 +17,37 @@ def save_blob(date, meta=None):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_stream_crc_beyond_header(self):
+        from zipfile import BadZipFile
+        stream=BytesIO()
+        header=b'version="Corona Borealis v4.6.2"\ndate="2200.02.01"\n'
+        with ZipFile(stream,'w') as z:
+            z.writestr('meta',header)
+            z.writestr('gamestate',header+b'x'*2000000+b'corrupt_me')
+        raw=stream.getvalue()
+        a.validate(raw,a.filename(1))
+        with self.assertRaises(BadZipFile):
+            a.validate(raw.replace(b'corrupt_me',b'corrupt_me'.upper()),a.filename(1))
+
+    def test_deferred_single_writer(self):
+        started,finish=Event(),Event()
+        def busy():
+            started.set()
+            if not finish.wait(5):
+                raise TimeoutError('worker blocked')
+        with a.BackgroundPoll(busy) as tick:
+            try:
+                self.assertTrue(tick())
+                self.assertTrue(started.wait(2))
+                self.assertFalse(tick())
+            finally:
+                finish.set()
+        def bad():
+            raise ValueError('archive mismatch')
+        with self.assertRaisesRegex(ValueError,'archive mismatch'):
+            with a.BackgroundPoll(bad) as tick:
+                tick()
+
     def test_full_twenty_year_window(self):
         monitor=a.Capture(Path('unused'),240)
         self.assertEqual(len(monitor.expected),240)
