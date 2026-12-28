@@ -38,7 +38,7 @@ def divergence(profiles,arms):
         for i,cid in enumerate(sorted(rule))]
 
 
-def execute(node,prefix,out,baseline=None):
+def execute(node,prefix,out,baseline=None,*,separate_close=False):
     """Omit baseline for replay. Never resume a partially populated run implicitly."""
     node=runner.installed(node)[0]
     names=tags(prefix)
@@ -64,10 +64,11 @@ def execute(node,prefix,out,baseline=None):
         runner.write(out/'before.json',frozen)
         for arm,tag in names.items():
             runner.execute(node,'decade',dict(params,controller=arm),tag=tag,total=960)
-    arms={k:paired18.verify(p,k) for k,p in profiles.items()}
+    arms={k:paired18.verify(p,k,separate_close=separate_close) for k,p in profiles.items()}
     report=paired18.compare(arms)
     report['divergence']=divergence(profiles,arms)
     report['baseline']=arms['native']['signature'][0]
+    report['stock_mismatches']=sum(len(row['post_pulse_changes']) for row in report['rows'])
     report['projection_frozen_before_launch']=baseline is not None
     for k,p in profiles.items():
         if baseline is not None:
@@ -89,5 +90,7 @@ if __name__=='__main__':
     p.add_argument('prefix')
     p.add_argument('output',type=Path)
     p.add_argument('--launch-baseline',help='Installed SHA-256. Without this flag only replay completed trials.')
+    p.add_argument('--separate-close',action='store_true',help='List unresolved overnight stock changes separately.')
     a=p.parse_args()
-    print(json.dumps(execute(a.node,a.prefix,a.output,a.launch_baseline)['summary'],indent=2))
+    print(json.dumps(execute(a.node,a.prefix,a.output,a.launch_baseline,
+                             separate_close=a.separate_close)['summary'],indent=2))

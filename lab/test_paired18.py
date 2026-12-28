@@ -53,6 +53,12 @@ class PairedTests(unittest.TestCase):
         self.assertRaises(ValueError,p._metrics,frames,first,end|dict(country_id=2))
         frames[-1]['resources']['alloys']['stock']=3
         self.assertRaises(ValueError,p._metrics,frames,first,end)
+        observed=p._metrics(frames,first,end,separate_close=True)
+        self.assertEqual(observed['post_pulse_changes'],{'alloys':-3})
+        self.assertFalse(observed['stock_matches_next_day'])
+        self.assertEqual(observed['alloys_stock'],3)
+        frames[-1]['resources']['alloys']['net']=8
+        self.assertRaises(ValueError,p._metrics,frames,first,end,separate_close=True)
 
 
 if __name__=='__main__':

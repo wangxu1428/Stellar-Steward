@@ -53,24 +53,30 @@ def _markers(text,tag,choices):
     return seen
 
 
-def _match(frame,save):
+def _match(frame,save,*,separate_close=False):
     """Reconcile pulse balances and stocks to independently decoded save."""
     _check(frame['meta']['colonies']==save['colonies'],'Colony mismatch')
+    differences={}
     for k,r in frame['resources'].items():
         for column in ('net','stock'):
-            _check(abs(r[column]-save[column].get(k,0))<=0.0001,
+            delta=save[column].get(k,0)-r[column]
+            if abs(delta)<=0.0001:
+                continue
+            _check(column=='stock' and separate_close and math.isfinite(delta),
                    'Pulse and save disagree for '+k+' '+column)
+            differences[k]=round(delta,5)
     _check(not save['budget_residuals'],'Income/expense mismatch in save')
+    return differences
 
 
-def _metrics(frames,first,end):
+def _metrics(frames,first,end,*,separate_close=False):
     _check(len(frames)==121 and all(f['date']==program.date(i*30)
            and f['days_passed']==i*30 for i,f in enumerate(frames)),'Incomplete ten-year ledger')
     _match(frames[0],first)
-    _match(frames[-1],end)
+    differences=_match(frames[-1],end,separate_close=separate_close)
     _check(first['country_id']==end['country_id'] and first['origin']==end['origin'],
            'Different country at finish')
-    out={}
+    out=dict(stock_matches_next_day=not differences,post_pulse_changes=differences)
     for resource in ('alloys','consumer_goods'):
         actual=[f['resources'][resource] for f in frames[1:]]
         for field in ('net','revenue','expenses'):
@@ -87,7 +93,7 @@ def _metrics(frames,first,end):
     return out
 
 
-def verify(profile,controller):
+def verify(profile,controller,*,separate_close=False):
     """Validate original logs, hashes, opening policies and independent terminal save."""
     path=runner.local(profile,directory=True)
     plan=_read(path/'plan.json')
@@ -144,7 +150,7 @@ def verify(profile,controller):
                        policy=policy,before=option,target=target,outcome=phase,
                        kept=phase=='keep',blocked=phase=='blocked',end_option=finish,
                        target_at_end=finish==target if decisions else None,
-                       **_metrics(frames,initial[cid],last[cid]))
+                       **_metrics(frames,initial[cid],last[cid],separate_close=separate_close))
         openings[cid]=frames[0]
     _check(runner.digest(terminal)==final['sha256'] and runner.digest(path/'logs/game.log')==report['log_hash'],
            'Evidence changed during check')
@@ -180,6 +186,8 @@ def compare(arms):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--native-only',action='store_true')
+    ap.add_argument('--separate-close',action='store_true',
+                    help='Report next-day stock changes separately. All opening and net checks remain mandatory.')
     ap.add_argument('--node',type=Path,default=ROOT/'work/tmp/lab14')
     ap.add_argument('--output',type=Path,default=ROOT/'work/checks/joint14/paired18')
     for k,v in PROFILES.items():ap.add_argument('--'+k,default=v)
@@ -189,7 +197,7 @@ def main():
     for name in names:
         tag=getattr(args,name)
         _check(program._ID.fullmatch(tag),'Invalid run name')
-        runs[name]=verify(args.node/'profiles'/tag,name)
+        runs[name]=verify(args.node/'profiles'/tag,name,separate_close=args.separate_close)
     report=compare(runs)
     args.output.mkdir(exist_ok=True,parents=True)
     directory=runner.local(args.output,directory=True)
