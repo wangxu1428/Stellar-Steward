@@ -6,8 +6,10 @@ import numpy as np
 
 if __package__:
     from . import fit17 as f
+    from . import verify17 as v
 else:
     import fit17 as f
+    import verify17 as v
 
 
 class Toy:
@@ -23,6 +25,28 @@ class Toy:
 
 
 class Fit(unittest.TestCase):
+    def test_parity_catches_masks_and_numeric_differences(self):
+        left=np.array([[1.,4.,-np.inf,3.]])
+        right=np.array([[1.000001,4.2,30.,3.]])
+        field=v.compare(left,right,floating=True,atol=1e-5,rtol=1e-5)
+        self.assertEqual(field['finite_pairs'],3)
+        self.assertEqual(field['mismatches'],1)
+        self.assertEqual(field['examples'][0]['index'],[0,1])
+        mask=v.compare(np.isfinite(left),np.isfinite(right))
+        self.assertEqual(mask['mismatches'],1)
+        self.assertEqual(mask['examples'][0]['index'],[0,2])
+
+    def test_frozen_control_detects_decision_flips(self):
+        x=f.sample(Toy,np,15,14)
+        obj=f.fit(np,x,seed=12,epochs=2,batch=8)
+        same=v.check_split(np,Toy,obj,obj,256,92,False,1e-5,1e-5)
+        self.assertTrue(same['ok'])
+        flipped=obj|{'b3':np.array([1.e6,0,0],dtype=np.float32)}
+        test=v.check_split(np,Toy,obj,flipped,256,92,False,1e-5,1e-5)
+        self.assertFalse(test['ok'])
+        self.assertGreater(test['fields']['prediction']['mismatches'],0)
+        self.assertGreater(test['fields']['same_cpu_input_prediction']['mismatches'],0)
+
     def test_learns_and_round_trips(self):
         data=f.sample(Toy,np,1024,10)
         frozen=f.fit(np,data,seed=3,epochs=8,batch=128)
