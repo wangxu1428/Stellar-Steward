@@ -54,11 +54,14 @@ _BOOLS = {"random_empires", "advanced_starts_near_player", "clustered", "ideolog
 _KEYS = {"date", "version", "galaxy_seed", "random_seed", "additional_crisis_strength"} | _FLAGS.keys()
 _GALAXY = _ENUMS.keys() | _INTS | _NUMS | _BOOLS | _FLAGS.keys() | {"seed", "random_seed", "galaxy_seed"}
 _SECTION = {"galaxy", "player", "players", "galactic_object"}
-_BAD = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_BAD = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x10\x12\x14-\x1f\x7f]")
+# 4.6.2 can serialize icon and colour markup in an event's quoted reward.
+# Check complete tokens, including those carried across reader chunks.
+_MARKUP = re.compile(rb'\x13[A-Za-z0-9_]{1,128}\x13|\x11[A-Za-z0-9][^\x11\x13"]{0,4096}\x11!')
 # In deep blocks only braces outside strings/comments matter. The lone quote
 # alternative holds unfinished strings until the next chunk, with a hard cap.
 _QUOTED = rb'#[^\r\n]*|"[^"\\]*(?:\\.[^"\\]*)*"'
-_DEEP = re.compile(_QUOTED + rb'|[{}"]', re.S)
+_DEEP = re.compile(_QUOTED + rb'|[{}"\x11\x13]', re.S)
 _TOKENS = re.compile(_QUOTED + rb'|[{}="]|[^\s#{}="]+', re.S)
 
 
@@ -161,6 +164,11 @@ def _parse(stream, member, size, out):
             for match in lexer.finditer(data, pos, end):
                 pos = match.end()
                 token = match[0]
+                if b'\x11' in token or b'\x13' in token:
+                    clean = _MARKUP.sub(b'',token)
+                    if (member!='gamestate' or shallow or not token.startswith(b'"')
+                            or b'\x11' in clean or b'\x13' in clean):
+                        raise SaveError("invalid quoted markup")
                 if token.startswith(b"#"):
                     continue
                 if token == b'"':

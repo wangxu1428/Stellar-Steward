@@ -46,6 +46,16 @@ class SaveInfoTests(unittest.TestCase):
             inspect_save(self.path, **kwargs)
         self.assertNotIn("PRIVATE", str(err.exception))
 
+    def test_deep_quoted_event_markup(self):
+        value='\x13society_research\x13 \x11Y708.0\x11!'
+        path=self.archive(body=BODY+'notifications={ { effect="'+value+'\n" } }\n')
+        self.assertEqual(inspect_save(path)['date'],'2200.01.01')
+        for field in [value,'effect='+value,'effect="\x13minerals"','effect="\x11Y40"']:
+            self.archive(body=BODY+'notifications={ { '+field+' } }\n')
+            self.reject()
+        self.archive(meta=META+'name="'+value+'"\n')
+        self.reject()
+
     def test_projection_and_hash(self):
         path = self.archive()
         expected = hashlib.sha256(path.read_bytes()).hexdigest()
