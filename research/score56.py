@@ -15,6 +15,10 @@ SECTORS='43e594cc5824724d874e4574ed09b8ee3068737bdc96b4ebcb946f4bdfe25b2b'
 CONTRACTS='35c355c8b8622ca1400bba371b3494b3d17e577bde7aba0ffcb405af61efb833'
 FURTHER={'ga25dr':'05f443bd8101b9a92f5a18d5550288d90c13c5081a850470af811ab05baaa2ca',
          'ga25dg':'6f499cb6356ff279641bb880e32354eeff4f19a2f2fc1ff8cf1cfd6e7e7fef55'}
+LABELS={'external':'8e3a14e19df75a6b258f6de9e66422fb9b07c0fe84a06003f32c76a8310e55b6',
+        'second':'ee9ec7968d02555f17eba488a08cea175948fe56ecf7f062b3a2b01f2b2eb992',
+        'later':'a626981900ddda4eb9a9517269a3f4ee80cc07f0638dcc27a4d327e709ec68a5',
+        'last':'7d24e90d4397172782904a31b5fb4c8d1dd04babb8662757aa291839d0f955c7'}
 
 
 def unpack(path,name,shape,expected):
@@ -43,18 +47,39 @@ def observations(path,name,entry):
         return target,sectors[:,1:],contracts[:,1:],np.diff(v,axis=1)
     manifest='controls' if name=='external' else 'windows'
     item=json.loads((path/(manifest+'.json')).read_bytes())[name]
+    if item['digest']!=LABELS[name]:
+        raise ValueError('target archive changed')
     target=unpack(path,name,item['shape'],item['digest'])
     if name!='external':
         if (target[...,0]>=0).sum((0,1)).tolist()!=item['observations']:
             raise ValueError('visibility mismatch')
         return target,None,None,None
-    if tuple(item['arms'][:2])!=tuple(FURTHER):
+    if tuple(item['arms'])!=(*FURTHER,'ga25er'):
         raise ValueError('unexpected holdout order')
     fields=np.concatenate([unpack(path,key+'_sectors',(1,241,11,32),sha)
                            for key,sha in FURTHER.items()])
     if not np.array_equal(fields[:,1:,:,:][:,:,:,[2,0]],target[:2,:,:,16:18]):
         raise ValueError('external sector mismatch')
     return target,fields[:,1:],None,None
+
+
+def check_labels(seats,target,fields):
+    """Require whole missing rows, or exactly the basket known at the opening."""
+    basket=np.asarray([seat['stock'] for seat in seats])>=0
+    live=target[...,0]>=0
+    known=basket&live[...,None]
+    if not np.array_equal(target[...,:8]>=0,known):
+        raise ValueError('partial resource observation')
+    if (np.any(target[~live]!=-1) or np.any(target[...,:8][~known]!=-1)
+            or np.any(target[...,8:16][~known&live[...,None]]!=0)
+            or np.any(target[...,16:18][live]<0)):
+        raise ValueError('invalid missing sentinel')
+    if fields is not None:
+        mask=fields[...,4:15]<0
+        if (not live[:len(fields)].all() or (mask!=mask[...,:1]).any()
+                or np.any(fields[...,4:15][mask]!=-1) or (fields[...,:4]<0).any()
+                or (fields[...,16:]<0).any()):
+            raise ValueError('incomplete industry record')
 
 
 def references(seats,length):
@@ -137,11 +162,20 @@ def detailed(seats,x,target,fields=None,contracts=None,orders=None):
                                           (-x['trade'][...,:5]).clip(min=0)),-1).sum(0).mean(0)/S)
     if fields is not None:
         sector=x['industry'][None]-fields
-        known=fields>=0
-        known[...,15]=True
+        # Only workforce columns have missing sentinels. Column 15 is the
+        # signed sum of the three research flows, including a possible deficit.
+        known=np.ones_like(fields,dtype=bool)
+        known[...,4:15]=fields[...,4:15]>=0
         score['sectors']=[measure(e,v,1 if i<15 else S) for i,(e,v) in enumerate(zip(sector.T,known.T))]
-        score['end_industry']=vector(x['industry'][-1].mean(0)/np.array([1]*15+[S]*17))
-        score['real_industry']=vector(fields[:,-1].mean((0,1))/np.array([1]*15+[S]*17))
+        score['sector_arms']=len(fields)
+        scale=np.array([1]*15+[S]*17)
+        def terminal(v):
+            mask=known[:,-1]
+            count=mask.sum((0,1))
+            mean=(v*mask).sum((0,1))/count.clip(min=1)/scale
+            return [val if n else None for val,n in zip(vector(mean),count)]
+        score['end_industry']=terminal(x['industry'][-1])
+        score['real_industry']=terminal(fields[:,-1])
     if orders is not None:
         score['real_trade']=vector(orders.sum(1).mean((0,1))/S)
         score['real_purchases']=vector(contracts[...,1:].sum(1).mean((0,1))/S)
@@ -149,24 +183,33 @@ def detailed(seats,x,target,fields=None,contracts=None,orders=None):
     return score
 
 
-def evaluate(path,name='main',scenarios=('full',),device='cuda',check=False):
+def evaluate(path,name='main',scenarios=('full',),device='cuda',check=False,
+             horizon=None,expect=None):
     entry=start(path,'main' if name=='external' else name)
     seats=entry['empires']
     length=entry['months']
-    pred,seconds=timed(seats,length,scenarios,device)
+    steps=length if horizon is None else horizon
+    if steps<length:
+        raise ValueError('must score every observed month')
+    pred,seconds=timed(seats,steps,scenarios,device)
     receipt=digest(pred)
+    if expect is not None and receipt!=expect:
+        raise ValueError('forecast differs from the separately sealed run')
     if check:
-        reference,cpu=timed(seats,length,scenarios,'cpu')
+        reference,cpu=timed(seats,steps,scenarios,'cpu')
         if not torch.equal(pred.cpu(),reference):
             raise ArithmeticError('different forecast on CPU')
+    pred=pred[:,:length]
     # No label archive is opened until the projected history has been sealed.
     target,fields,contracts,orders=observations(path,name,entry)
     if target.shape[1:]!=(length,len(seats),18):
         raise ValueError('mismatched history dimensions')
+    check_labels(seats,target,fields)
     refs=references(seats,length)
     results=dict(hash=receipt,seconds=seconds,cpu=cpu if check else None,year=entry['year'],
                  months=length,empires=len(seats),difficulty=entry['difficulty'],
-                 blind_rows=length*len(seats)*len(scenarios),device=torch.cuda.get_device_name()
+                 forecast_months=steps,truth_arms=len(target),
+                 blind_rows=steps*len(seats)*len(scenarios),device=torch.cuda.get_device_name()
                  if str(device).startswith('cuda') else 'cpu')
     detail={}
     schemes={}

@@ -99,18 +99,23 @@ def simulate(seats,months,scenarios=('full',),device='cuda',strict=True):
     b=inputs(people*len(scenarios),device)
     labels=[v for v in scenarios for _ in people]
     s,f=init(b,labels)
-    records=[]
-    checks=[]
-    for _ in range(months):
+    # A second packed copy of all 240 months can exhaust the isolated GPU
+    # budget. Write each result in its final layout and keep only the first
+    # failing month for every invariant.
+    records=b.stock.new_empty((len(scenarios),months,len(people),WIDTH))
+    first=None
+    for t in range(months):
         r,e=month(b,s,f,strict)
-        records.append(r)
+        records[:,t].copy_(r.reshape(len(scenarios),len(people),WIDTH))
         if strict:
-            checks.append(e)
-    if strict:
-        residual=torch.stack(checks)
-        if residual.any():
-            raise ArithmeticError('invariant (step,row,channel) '+str(residual.nonzero()[:5].tolist()))
-    return torch.stack(records,1).reshape(len(scenarios),len(people),months,WIDTH).transpose(1,2)
+            if first is None:
+                first=torch.full_like(e,months)
+            first=torch.where((first==months)&(e!=0),t,first)
+    if strict and (first!=months).any():
+        index=(first!=months).nonzero()[:5]
+        issues=torch.cat((first[index[:,0],index[:,1],None],index),1)
+        raise ArithmeticError('invariant (step,row,channel) '+str(issues.tolist()))
+    return records
 
 
 def timed(seats,months,scenarios,device='cuda',strict=True):
