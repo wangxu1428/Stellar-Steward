@@ -62,6 +62,8 @@ def check_job(template,params):
         raise ValueError('Unsupported controller or random stream')
     if template=='smoke' and (params['controller']!='passive' or params['months']>12):
         raise ValueError('Smoke is a short passive test')
+    if template=='orders' and (params['months']>12 or params['controller'] not in ('native','passive')):
+        raise ValueError('Daily order trace requires a passive or native run of at most one year')
     if template=='contingency' and params['months']<=600:
         raise ValueError('Allow post-trigger observation after month 600')
 
@@ -91,6 +93,8 @@ def _schedule(start,stop,template,controller):
     """Don't run fast_forward *inside* a date callback: it can reenter it."""
     opening = date(start)
     rows=[f'{opening} = "event sstlab.2"']
+    if template=='orders':
+        rows.extend(f'{date(t)} = "event sstord.1"' for t in range(start,stop+1))
     if controller not in ('passive','advisor'):
         rows.extend((f'{opening} = "human_ai"', f'{opening} = "ai_ignore_was_human"'))
     # Milestones are measured at the same dates in each branch. Combine
@@ -241,7 +245,7 @@ graphics={
 sound_fx_volume=0.000000
 music_volume=0.000000
 master_volume=0.000000
-autosave=0
+autosave='''+('1' if template=='orders' else '0')+'''
 autosave_to_cloud=no
 tutorial=0
 show_startup_game_info="Corona Borealis v4.6"
@@ -261,6 +265,13 @@ show_startup_game_info="Corona Borealis v4.6"
     files=(fleet.measurement_files()|parity.parity_files()|progress.progress_files(tag)|
            attrition.attrition_files(tag)|civil.civil_files(tag))
     extra={}
+    if template=='orders':
+        from .orders16 import order_files
+        capture=order_files(tag)
+        if files.keys() & capture.keys():
+            raise ValueError('Overlapping order trace files')
+        files.update(capture)
+        extra['orders']=1
     if game is not None and (template in ('contingency','smoke') or
                              (params['controller']=='advisor' and (Path(game)/'common/technology').is_dir())):
         from .casualty import casualty_files
@@ -274,7 +285,7 @@ show_startup_game_info="Corona Borealis v4.6"
         extra=dict(technology=table,casualties=1)
     for fn,body in files.items():
         _write(folder/fn,body)
-    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller'],census=bool(extra)))
+    _write(folder/'events/sstlab_events.txt',_events(tag,template,params['controller'],census='technology' in extra))
     _write(folder/'common/on_actions/sstlab_load.txt',
            'on_single_player_save_game_load = { events = { sstlab.1 } }')
     policy={}

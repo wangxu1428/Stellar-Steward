@@ -61,6 +61,15 @@ class LabProgram(unittest.TestCase):
         self.key=runner.install_seed(self.node,self.source)
         self.params=dict(baseline=self.key,controller='passive',months=2,replicate=0,random='saved')
 
+    def test_orders_only_short_native_or_passive(self):
+        for change in [dict(months=13),dict(controller='steward')]:
+            with self.assertRaises(ValueError):
+                program.check_job('orders',self.params|change)
+        commands,_=program._schedule(0,360,'orders','native')
+        self.assertEqual(commands.count('event sstord.1'),361)
+        self.assertLess(commands.index('event sstord.1'),commands.index('human_ai'))
+        self.assertNotIn('sstord',program._schedule(0,360,'steady','native')[0])
+
     def test_unknown_and_out_of_scope(self):
         for extra in ({'months':True},{'controller':'run arbitrary'},{'replicate':-1},
                       {'random':'old'},{'baseline':'../custom'},{'note':'unsafe extra'}):

@@ -213,6 +213,13 @@ def _evidence(profile):
     loss=next((v['date'] for v in events if v['kind']=='END_LOSS'),None)
     _require(loss==session.get('loss'),'Loss marker not confirmed')
     frames,fleets,diffs,stages=_trace(text,plan,loss=loss)
+    if plan['template']=='orders':
+        from .orders16 import parse_orders
+        errors=local(profile/'logs/error.log').read_text('utf8',errors='replace')
+        _require(plan.get('orders')==1 and not re.search('sstord|sstlab_orders',errors,re.I),
+                 'Order probe script error')
+        daily=parse_orders(text,plan['run_id'],start=start,stop=stop)
+        session['orders']=dict(days=len(daily),actions=sum(len(d['signals']) for d in daily))
     frozen=[json.loads(r) for r in local(profile/'forecasts.jsonl').read_text('utf8').splitlines()]
     _require(all(not row['prediction']['deltas'] for row in frozen),'Unexpected forecast overrides')
     _require(session['observations']==len(frames) and session['late']==sum(r['next_in_buffer'] for r in frozen),
@@ -292,6 +299,7 @@ def audit(profile,*,fixtures=True):
                 inactive_workshop_descriptors=session['inactive_workshop_descriptors'],
                 seconds=session['elapsed'],seconds_to_open=session['markers'][1]['seconds'],
                 late_buffered=session['late'],observed=len(frames),economy=diagnostics(report),
+                orders=session.get('orders'),
                 error_lines=len(err.splitlines()),script_alerts=suspect,
                 advisor=session['advisor'],closure=session.get('closure'),exit_code=session.get('exit_code'),
                 civil=session.get('civil'),
