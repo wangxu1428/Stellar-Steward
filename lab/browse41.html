@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>群星 · 本体数值库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b131b;color:#e1edf5;font:14px/1.6 system-ui,"Microsoft Yahei",sans-serif}main{max-width:1600px;margin:auto;padding:28px 4%}header,.bar,nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,footer{justify-content:space-between}h1{font-size:26px;margin:0}small,p,footer,th{color:#9bb1c3}small{font-size:12px}b{color:#62ded0}button,input,select{background:#122333;border:1px solid #304759;color:inherit;border-radius:7px;font:inherit;min-height:40px;padding:6px 12px}button{cursor:pointer}button:hover,button.on{border-color:#52d6c5;color:#7eecda;background:#133338}button:disabled{opacity:.35;cursor:auto}nav{margin:22px 0 12px}.bar input{flex:1;min-width:210px}input::placeholder{color:#9ab2c5}select{max-width:100%}footer{margin:14px 0}.scroll{overflow:auto;border:1px solid #263c4b;border-radius:10px;max-height:62vh}table{border-collapse:collapse;width:100%;min-width:940px;table-layout:fixed}th,td{text-align:left;padding:10px;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #20313e}th{position:sticky;top:0;background:#152533}td{font-variant-numeric:tabular-nums}td:first-child,td:last-child{width:22%}td:last-child{font:12px/1.5 Consolas,monospace;color:#9bb1c3}tr:nth-child(even){background:#0e1a24}tr:hover{background:#142636}td small{display:block}.warn{color:#ffc481}#notice{font-size:13px;margin:12px 0}#links button{min-height:28px;font-size:12px;padding:3px 8px}#links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#count{color:#68ddce;font-size:17px}@media(max-width:760px){main{padding:16px}.bar input{flex-basis:100%}h1{font-size:22px}th,td{padding:8px}nav button{padding:5px 8px}}
+</style>
+<main><header><h1><b>群星</b>　 本体数值库</h1><small id="version">正在解压本地数据…</small></header>
+<nav id="tabs"></nav>
+<div class="bar"><input type="search" placeholder="搜中文名、标识、字段或文件路径，空格分隔多个条件" id="q" aria-label="搜索"><select id="area" aria-label="目录"></select><select id="state" aria-label="状态"></select><button id="reset">重置</button></div>
+<div id="links"></div><p id="notice"></p>
+<footer><span id="count" aria-live="polite"></span><div><button id="prev">上一页</button>　<span id="page"></span>　<button id="next">下一页</button></div></footer>
+<div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+<p><small>仅供本机核验 · 结果按文件与行号定位。条件、互斥分支和列表项不能直接相加。横向滑动可查看完整来源。</small></p></main>
+<script type="application/octet-stream" id="payload">__PAYLOAD__</script>
+<script>
+const $=s=>document.querySelector(s),el=(tag,s)=>{let x=document.createElement(tag);x.textContent=s??'—';return x};
+const words={literal:'字面值',constant:'变量引用',formula:'公式',difference:'读数差异',deferred:'延迟公式',runtime:'运行时',parameter:'含参数',quoted:'引号文本',unresolved:'未定位',equal:'两表一致',changed:'两表不同',both_blank:'两表均空',missing_row:'缺整行',display_only:'显示相同',blank_difference:'单侧空值',bound:'调用实例'};
+const dirs={technology:'科技',ascension_perks:'飞升',pop_jobs:'岗位',districts:'区划',buildings:'建筑',edicts:'法令',events:'事件',scripted_variables:'全局变量',component_templates:'舰船组件',defines:'全局参数',traditions:'传统',ideologies:'意识形态',situations:'局势',static_modifiers:'静态修正',traits:'特质',ship_sizes:'舰船尺寸'};
+const headings=[['名称与标识','字段与上级路径','原文','精确值','实机读数','类型','文件与行号'],['调用参数','字段','展开值','精确值','实机读数','类型','调用与模板'],['武器','字段','CSV','ODS 缓存','类型','文件与行号']];
+const hints=['实机读数通过脚本值探针获得，同一写法复用同一次读数。精确值保留分数。列表、图例和名称中的数字未必代表可结算数值。','仅显示已展开的一层数值参数。实机读数验证的是展开后的常量或字面值，未验证调用是否触发。','CSV 与 ODS 逐键对照。空白与零分开。表格冲突需另查实际战斗结算。'];
+let data,mode,all,found,current=0,timer;const size=60;
+function option(sel,choices,label,dict){sel.replaceChildren(new Option(label,''));for(const key of [...choices].sort())sel.add(new Option(dict[key]||key,key))}
+function load(m,search='',state=''){
+ mode=m;current=0;$('#q').value=search;
+ all=m===0?data.rows:m===1?data.bindings.map(([f,l,t,j,k,v,x,r,a])=>['inline_scripts',v,null,k,'',x,r,a,'bound',f,l,'',data.paths[t]+' #'+j]):data.weapons.map(([f,n,k,a,b,l,j,s])=>['component_templates',n,null,k,'',a,b,null,s,f,l,'','ODS #'+(j??'—')]);
+ option($('#area'),new Set(all.map(x=>x[0])),'全部目录',dirs);option($('#state'),new Set(all.map(x=>x[8])),'全部类型',words);
+ $('#state').value=state;$('#notice').textContent=hints[m];
+ [...$('#tabs').children].forEach((x,i)=>x.classList.toggle('on',i===m));
+ let tr=el('tr','');headings[m].forEach((h,i)=>{let th=el('th',h);th.style.width=(m===2?[24,20,10,10,12,24]:[19,23,11,9,9,10,19])[i]+'%';tr.append(th)});$('thead').replaceChildren(tr);filter()
+}
+function filter(){
+ const a=$('#area').value,s=$('#state').value,terms=$('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ found=all.filter(x=>{if(a&&x[0]!==a||s&&x[8]!==s)return false;if(!terms.length)return true;const str=(x.join(' ')+' '+data.paths[x[9]]).toLowerCase();return terms.every(t=>str.includes(t))});current=0;show()
+}
+function show(){
+ let max=Math.ceil(found.length/size);$('#count').textContent=found.length.toLocaleString()+' 条';$('#page').textContent=(max?current+1:0)+' / '+max;$('#prev').disabled=!current;$('#next').disabled=current+1>=max;
+ let body=$('tbody');body.replaceChildren();$('.scroll').scrollTop=0;
+ for(const [a,n,t,k,o,v,r,m,s,f,l,scope,more,ids] of found.slice(current*size,(current+1)*size)){
+ let row=el('tr','');
+ function cell(x,note){let td=el('td',x===''?'空白':x);if(note)td.append(el('small',note));row.append(td);return td}
+ cell(t||n||a,t?n:null);const field=cell(k,scope);
+ if(ids){const pane=el('details','');const title=el('summary','查看同层及上级条件');title.style.color='#62ded0';title.style.cursor='pointer';pane.append(title);pane.append(el('small','仅列显式条件，分支顺序、作用域与隐含限制仍需核对。'));for(const id of ids){const [line,body]=data.conditions[id];pane.append(el('div','#'+line+' '+body))}field.append(pane)}
+ cell(v==null?null:(o&&o!=='='?o+' ':'')+v);cell(r);if(mode!==2)cell(m);
+ let c=cell(words[s]||s);if(['difference','changed','missing_row','unresolved','blank_difference'].includes(s))c.className='warn';
+ cell(data.paths[f]+' #'+(l??'—'),mode?more:null);body.append(row)}
+}
+async function boot(){
+ const binary=atob($('#payload').textContent);const buf=Uint8Array.from(binary,c=>c.charCodeAt(0));
+ data=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate'))).json();
+ $('#version').textContent=data.version+'　·　离线数据';
+ ['规则数值','内联调用','武器表对照'].forEach((s,i)=>{let b=el('button',s);b.onclick=()=>load(i);$('#tabs').append(b)});
+ for(const [s,m,q,f] of [['中央特权',0,'中央特权',''],['星海殿堂',0,'星海殿堂',''],['规模修正',0,'empire_size',''],['读数有差异',0,'','difference'],['武器数值有差异',2,'','changed']]){let b=el('button',s);b.onclick=()=>load(m,q,f);$('#links').append(b)}
+ $('#q').oninput=()=>{clearTimeout(timer);timer=setTimeout(filter,200)};$('#area').onchange=$('#state').onchange=filter;$('#reset').onclick=()=>load(mode);$('#prev').onclick=()=>{current--;show()};$('#next').onclick=()=>{current++;show()};load(0)
+}
+boot().catch(e=>{$('#version').textContent='读取失败，请用新版 Edge 或 Chrome 打开';console.error(e)})
+</script></html>

@@ -7,10 +7,23 @@ import tempfile
 import unittest
 
 from research import atlas40,numbers41
-from . import values41,readback41,catalog41
+from . import values41,readback41,catalog41,browse41
 
 
 class Native(unittest.TestCase):
+    def test_condition_is_scoped_to_branch(self):
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript(atlas40.SCHEMA)
+            db.execute("INSERT INTO files VALUES(1,'common/traits/test.txt','script',0,'fixture')")
+            rows=atlas40.parse('root={ potential={x=no} a={limit={y=yes} z=10} a={limit={y=no} z=20} }')
+            db.executemany('insert into node values (?,?,?,?,?,?,?)',((1,*r) for r in rows))
+            numbers41.index(db)
+            texts,links=browse41.conditions(db)
+            for n,amount in db.execute("select n,v from node where k='z'"):
+                gates=[texts[i][1] for i in links[1,n]]
+                self.assertEqual(gates,['limit = { y = '+('yes' if amount=='10' else 'no')+' }',
+                                        'potential = { x = no }'])
+
     def test_readback_integrity(self):
         tmp=Path("work/tmp")
         tmp.mkdir(parents=True,exist_ok=True)
