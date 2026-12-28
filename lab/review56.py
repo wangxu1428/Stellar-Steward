@@ -58,7 +58,7 @@ def classify(x):
             grade,'、'.join(clues),*x[25:28],date(t+1),need]
 
 
-def verified(row,proof):
+def verified(row,proof,markers=None):
     if row[:4]!=proof[:4]:
         raise ValueError('misaligned evidence')
     record=classify(row)
@@ -84,6 +84,13 @@ def verified(row,proof):
     elif eligible:
         record[13]='C 首次殖民备选分支'
         name='首次殖民标记与思潮匹配'
+        if markers is not None:
+            tag,age,value=markers[tuple(row[:3])]
+            if tag!=5+k or value[k]!=row[12] or not row[23] or not 7170<=age<=7200:
+                raise ValueError('different colony option or amount')
+            record[13]='A3 殖民选项修正'
+            record[19]=''
+            name=f'第二颗星球，{("亲外","排外")[k]}吸引力修正剩余 {age} 天'
     elif record[13]=='B 结构推断':
         record[13]='B2 退款推断'
         name='未完工退出与资产状态'
@@ -92,10 +99,28 @@ def verified(row,proof):
     return [*record,name,*map(money,(grant,fee))]
 
 
-def review(source,report,destination,proof=None):
+def marked(witness,rewards):
+    from hashlib import sha256
+    from .colony56 import CHOICES
+    doc=witness.read_bytes()
+    census=json.loads(doc)
+    evidence=json.loads(rewards.read_bytes())
+    if tuple(census['names'])!=CHOICES or sha256(doc).hexdigest()!=evidence['source']:
+        raise ValueError('unrecognized option archive')
+    lookup={tuple(idx):value for idx,value in zip(evidence['indices'],evidence['awards'],strict=True)}
+    if len(lookup)!=len(evidence['indices']):
+        raise ValueError('duplicate grant')
+    return {(a,t,j):(tag,age,lookup[(a,t,j)]) for a,t,j,n,tag,age,hive,organic,owned in census['cases']
+            if owned==2 and n==1 and tag in (5,6) and organic and not hive}
+
+
+def review(source,report,destination,proof=None,witness=None,rewards=None):
     with source.open(encoding='utf-8-sig') as f:
         old=list(csv.DictReader(f))
     rows=json.loads(report.read_bytes())['rows']
+    if (bool(witness)!=bool(rewards)) or (witness and not proof):
+        raise ValueError('colony evidence requires counters, markers and payouts')
+    markers=marked(witness,rewards) if witness else None
     inspected={}
     if proof:
         independent=json.loads(proof.read_bytes())['cases']
@@ -110,7 +135,7 @@ def review(source,report,destination,proof=None):
         x=mapped.pop(tuple(row[k] for k in HEAD[:4]))
         if Decimal(row['主账差额'])*100000!=x[4]:
             raise ValueError('old residual changed')
-        result.append(verified(x,inspected[key(x)]) if proof else classify(x))
+        result.append(verified(x,inspected[key(x)],markers) if proof else classify(x))
     with destination.open('x',encoding='utf-8-sig',newline='') as f:
         writer=csv.writer(f)
         writer.writerow(HEAD+(('新增独立线索','计数对应奖励','同日计时器对应费用') if proof else ()))
@@ -122,5 +147,7 @@ if __name__=='__main__':
     for arg in ('source','report','destination'):
         p.add_argument(arg,type=Path)
     p.add_argument('--proof',type=Path)
+    p.add_argument('--witness',type=Path)
+    p.add_argument('--rewards',type=Path)
     a=p.parse_args()
-    review(a.source,a.report,a.destination,a.proof)
+    review(a.source,a.report,a.destination,a.proof,a.witness,a.rewards)

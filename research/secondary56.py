@@ -23,8 +23,7 @@ def alternatives(offers,opening,limits,volume):
     return torch.cat((offers,together,clipped),-1)
 
 
-def audit(path,device='cuda'):
-    original=crosscheck(path,device)
+def structure(path,device):
     data=np.stack([unpack(path,k+'_evidence',(1,240,11,35),v)[0] for k,v in DIGESTS.items()])
     x=torch.as_tensor(data,device=device)
     ext=evidence(path,device)[0][3:]
@@ -58,6 +57,12 @@ def audit(path,device='cuda'):
     raw=start_at+x[...,[2,8]]+x[...,12:14]-x[...,[3,9]]-x[...,[4,10]]-x[...,[5,11]]
     raw[...,0]-=debit
     raw[...,1]+=returned
+    return raw,next_at,start_at,limit,x,ext,confirmed,ordinary,count,nominal,fallback
+
+
+def audit(path,device='cuda'):
+    original=crosscheck(path,device)
+    raw,next_at,start_at,limit,x,ext,confirmed,ordinary,count,nominal,fallback=structure(path,device)
     balance=next_at-raw
     err=next_at-raw.clamp_min(0)
     above=err.abs()>S

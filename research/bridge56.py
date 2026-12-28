@@ -19,7 +19,7 @@ def summary(target,raw,known):
                  for j,k in enumerate(KEYS)})
 
 
-def review(path,device='cuda',include_rows=False):
+def _policy(path,device):
     a,v,p,z,o,_,recruits,pairs,hook=inputs(path,device)
     ev,scope,paid=load_extra(path,device)
     traces,first=evidence(path,device)
@@ -53,6 +53,17 @@ def review(path,device='cuda',include_rows=False):
         raise ValueError('unpriced original market transaction')
     current=timed.clone()
     current[...,6]+=table['middle'][:3]-legacy[...,6]
+    return (paid_only,pre,logged,timed,current,actual,valid,paid,counts,sync,traces,ethics,
+            firsts,bases)
+
+
+def conditioned(path,device):
+    return _policy(path,device)[4:7]
+
+
+def review(path,device='cuda',include_rows=False):
+    (paid_only,pre,logged,timed,current,actual,valid,paid,counts,sync,traces,ethics,
+     firsts,bases)=_policy(path,device)
     result={k:summary(actual,x,valid) for k,x in [('paid',paid_only),('refund_scenario',pre),
              ('branch_counters',logged),('timed',timed),('execution',current)]}
     gap=actual-bound(current,KEYS)
