@@ -28,7 +28,8 @@ CRISIS_DAY=50*360
 _ID=re.compile('[a-z][a-z0-9_]{0,39}')
 _ACTIVE=('steward','sprint',*doctrine.BRANCHES)
 _SPRINT=('sprint','sprint_reference')
-_CONTROLLERS=('passive','native','advisor','reference','sprint_reference',*_ACTIVE)
+_TRIALS=('rule18',)
+_CONTROLLERS=('passive','native','advisor','reference','sprint_reference',*_ACTIVE,*_TRIALS)
 # A worker never accepts command text, file paths, mod names or a remote URL.
 _REQUIRED={'baseline','months','controller','replicate','random'}
 
@@ -64,6 +65,10 @@ def check_job(template,params):
         raise ValueError('Smoke is a short passive test')
     if template in ('orders','sensors','panel') and (params['months']>12 or params['controller'] not in ('native','passive')):
         raise ValueError('Daily order trace requires a passive or native run of at most one year')
+    if template!='decade' and params['controller'] in _TRIALS:
+        raise ValueError('Economic trials require decade')
+    if template=='decade' and (params['months']!=120 or params['controller'] not in ('native',*_TRIALS) or params['random']!='saved'):
+        raise ValueError('Decade requires 120 months of saved randomness and an approved arm')
     if template=='contingency' and params['months']<=600:
         raise ValueError('Allow post-trigger observation after month 600')
 
@@ -245,7 +250,7 @@ graphics={
 sound_fx_volume=0.000000
 music_volume=0.000000
 master_volume=0.000000
-autosave='''+('1' if template=='orders' else '0')+'''
+autosave='''+('1' if template in ('orders','decade') else '0')+'''
 autosave_to_cloud=no
 tutorial=0
 show_startup_game_info="Corona Borealis v4.6"
@@ -293,16 +298,28 @@ show_startup_game_info="Corona Borealis v4.6"
         files.update(casualties)
         extra=dict(technology=table,casualties=1)
     panel_entry=''
-    if template=='panel':
+    if template in ('panel','decade'):
         from .panel17 import compile_panel
         from . import drift17
         from .runner import digest
         extra['panel_rule']=digest(drift17.__file__)
+        if template=='decade':
+            from . import forecast18
+            extra['trend_rule']=digest(forecast18.__file__)
         probes,panel_entry,extra['panel']=compile_panel(tag,target)
         files.update(probes)
     for fn,body in files.items():
         _write(folder/fn,body)
     events=_events(tag,template,params['controller'],census='technology' in extra)
+    if params['controller'] in _TRIALS:
+        from .economy18 import compile_trial
+        if start!=0:
+            raise ValueError('Day-zero experiments only')
+        action,extra['decisions']=compile_trial(tag,target,extra['panel'],params['controller'])
+        marker='log = "SSTLAB|1|'+tag+'|OPEN|[GetDate]"'
+        if events.count(marker)!=1:
+            raise ValueError('Missing opening checkpoint')
+        events=events.replace(marker,marker+'\n'+action)
     if panel_entry:
         events=events.replace('country_event = { id = sstobs.1 }',panel_entry+'\ncountry_event = { id = sstobs.1 }',1)
     _write(folder/'events/sstlab_events.txt',events)

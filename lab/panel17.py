@@ -9,6 +9,7 @@ class LivePanel:
     """Append the forecast after each complete report, keeping per-country history."""
     def __init__(self,profile,plan):
         self.file=profile/'panel_forecasts.jsonl'
+        self.trend='trend_rule' in plan
         self.file.touch(exist_ok=False)
         self.stop=plan['stop']
         self.history={key:[] for key in entries(plan['run_id'],plan['panel'])}
@@ -31,6 +32,9 @@ class LivePanel:
                 continue
             base=reconcile.freeze_prediction(frame,run_id=key)
             row=dict(forecast=drift17.forecast(history,base),late=left[key]>0)
+            if self.trend:
+                from . import forecast18
+                row['trend']=forecast18.forecast(history,base)
             with self.file.open('a',encoding='utf8') as f:
                 f.write(json.dumps(row,allow_nan=False)+'\n')
 
@@ -98,6 +102,8 @@ def evaluate(text,plan,meta,primary,profile):
             raise ValueError('Panel predictor changed')
         for line in local(profile/'panel_forecasts.jsonl').read_text('utf8').splitlines():
             record=json.loads(line)
+            if type(record['late']) is not bool:
+                raise ValueError('Invalid panel timing flag')
             saved[record['forecast']['run_id']].append(record)
     for key,(country,frames) in panel.items():
         if country['player'] and frames!=primary:
@@ -115,5 +121,14 @@ def evaluate(text,plan,meta,primary,profile):
             summary.update(corrected=scored['failed'],late=sum(r['late'] for r in saved[key]),
                            fixed=sum(not a['ok'] and b['ok'] for a,b in pairs),
                            worse=sum(a['ok'] and not b['ok'] for a,b in pairs))
+        if 'trend_rule' in plan:
+            from . import forecast18
+            if digest(forecast18.__file__)!=plan['trend_rule']:
+                raise ValueError('Trend predictor changed')
+            trend=[forecast18.forecast(frames[:i+1],reconcile.freeze_prediction(f,run_id=key))
+                   for i,f in enumerate(frames[:-1])]
+            if trend!=[r['trend'] for r in saved[key]]:
+                raise ValueError('Trend forecast mismatch')
+            summary['trend_failed']=reconcile.reconcile(frames,dict(meta,run_id=key),predictions=trend)['failed']
         result.append(summary)
     return result

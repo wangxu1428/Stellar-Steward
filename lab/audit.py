@@ -235,7 +235,7 @@ def _evidence(profile):
               deps=dict(exe=receipt['build_hash'],version=plan['program_version'],rule=receipt['rule_hash']),
               time=receipt['opened'])
     predictions=[row['prediction'] for row in frozen]
-    if plan['template']=='panel':
+    if plan['template'] in ('panel','decade'):
         from . import panel17,country17
         _require(plan['panel']==country17.countries(profile/'save games/lab/seed.sav'),'Roster changed')
         errors=local(profile/'logs/error.log').read_text('utf8',errors='replace')
