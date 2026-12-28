@@ -345,6 +345,9 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         from .audit import audit
         result=audit(profile)
         write(profile/'result.json',result)
+        # Post-run diagnostic only. Keep incomplete timers out of the strategy score.
+        from .perf45 import collect
+        write(profile/'performance.json',collect(profile,plan))
         return result
 
 
