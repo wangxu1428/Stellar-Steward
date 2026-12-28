@@ -139,7 +139,7 @@ def crisis14_init(home_id=701,home_key='sst_joint_home'):
         ('准备期先选可量产舰型，保留补舰预算和前线船坞。','Pick a repeatable design. Reserve materials and forward yards.')]
     cn='\\n\\n月净　合金 [Root.sst_cqa]　能量 [Root.sst_cqe]　食物 [Root.sst_cqf]\\n六个月后　合金 [Root.sst_cqenda]　能量 [Root.sst_cqende]　食物 [Root.sst_cqendf]　矿物 [Root.sst_cqendm]\\n舰容 [Root.sst_cqused] / [Root.sst_cqcap]，上限为零时请手查。\\n按本月净流量外推，未扣新订单和未来战损。25 倍为目标情景，实际倍率请核对开局设置。'
     en='\\n\\nMonthly alloys [Root.sst_cqa], energy [Root.sst_cqe], food [Root.sst_cqf].\\nSix-month balances A [Root.sst_cqenda], E [Root.sst_cqende], F [Root.sst_cqendf], minerals [Root.sst_cqendm].\\nNaval use [Root.sst_cqused] / [Root.sst_cqcap]. Check zero caps manually. Fixed flows exclude new orders and losses. Confirm the 25x scenario in settings.'
-    page(0,[(p10eq('cqfocus',i),z+cn,e+en) for i,(z,e) in enumerate(choices,1)],crisis14_calc(),links[1:])
+    page(0,[(p10eq('cqfocus',i),z+cn,e+en) for i,(z,e) in enumerate(choices,1)],crisis14_calc(),[B(1301,'sst_nav_1301')]+links[1:])
     for j,area in enumerate(cq14_areas,1):
         d=[(p10eq('cqbest',0),'当前清单无可研新项。核对在研项目、前置、层级和特殊条件。可回科研路线查看其他目标。',
               'No new eligible item on this shortlist. Check active research, prerequisites, tiers and special conditions.')]

@@ -491,11 +491,12 @@ exec(compile((home/'tech12.py').read_text(encoding='utf8'),'tech12.py','exec'))
 exec(compile((home/'joint12.py').read_text(encoding='utf8'),'joint12.py','exec'))
 for unit13 in ('move13','build13','draw13','growth13','route13','frontier13','joint13'):
     exec(compile((home/(unit13+'.py')).read_text(encoding='utf8'),unit13+'.py','exec'))
-for unit14 in ('labor14','yard14','flow14','crisis14','joint14','hzpages14','civil14'):
+for unit14 in ('labor14','yard14','flow14','crisis14','joint14','hzpages14','civil14','arrival14'):
     exec(compile((home/(unit14+'.py')).read_text(encoding='utf8'),unit14+'.py','exec'))
 joint14_init()
 crisis14_init(1001,'sst_nav_1001')
 civil14_init(1001,'sst_nav_1001')
+arrival14_init(1101,'sst_nav_1101')
 emit('common/scripted_effects/sst_joint11.txt','\n'.join(name+' = {\n'+body+'\n}' for name,body in _joint_defs.values()))
 emit('events/sst_steward_events.txt','namespace = sstew\n\n'+'\n\n'.join(events))
 for i,lang in enumerate(['simp_chinese','english']):
