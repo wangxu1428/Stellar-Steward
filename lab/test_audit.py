@@ -5,6 +5,49 @@ import tempfile
 import unittest
 
 from lab import audit,program
+from lab.test_reconcile import metadata, sample
+
+
+class PairedCalibration(unittest.TestCase):
+    def test_late_rate_is_diagnostic_and_stock_gap_is_signed(self):
+        a,b,c=sample(),sample(30),sample(60)
+        b['resources']['energy'].update(stock=505,net=5,revenue=15)
+        c['resources']['energy'].update(stock=210,net=5,revenue=15)
+        report=audit.diagnostics(audit.reconcile.reconcile([a,b,c],metadata()))
+        self.assertEqual(report['failed'],2)
+        self.assertEqual(report['signals'],{'matches_later_rate':1,'unexplained_stock_delta':1})
+        self.assertEqual(report['stock_gaps'],[dict(start='2200.02.01',resource='energy',
+                                                    closing_net_residual=-300)])
+
+    def compare(self, left, right):
+        a=[sample(),sample(30,stock=500+left)]
+        b=[sample(),sample(30,stock=500+right)]
+        report=audit.reconcile.compare_ab(a,b,metadata(),metadata('B'))
+        return audit.paired_calibration(report)
+
+    def test_shared_errors_do_not_certify_predictions(self):
+        r=self.compare(100,100)
+        self.assertTrue(r['difference_ok'])
+        self.assertFalse(r['predictions_ok'])
+        self.assertEqual(r['masked_rows'],14)
+        self.assertEqual(r['failed_by_run'],[14,14])
+        self.assertEqual(r['first_masked']['start'],'2200.01.01')
+
+    def test_different_error_and_clean_pair(self):
+        r=self.compare(0,100)
+        self.assertFalse(r['difference_ok'])
+        self.assertFalse(r['predictions_ok'])
+        self.assertEqual(r['failed_by_run'],[0,14])
+        self.assertEqual(r['masked_rows'],0)
+        self.assertIsNone(r['first_masked'])
+        r=self.compare(0,0)
+        self.assertTrue(r['predictions_ok'] and r['difference_ok'])
+
+    def test_short_interval_cannot_pass(self):
+        a=[sample(15),sample(30)]
+        report=audit.reconcile.compare_ab(a,a,metadata(),metadata('B'))
+        r=audit.paired_calibration(report)
+        self.assertFalse(r['difference_ok'] or r['predictions_ok'])
 
 
 class LoadPolicy(unittest.TestCase):

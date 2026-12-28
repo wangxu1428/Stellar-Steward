@@ -117,6 +117,7 @@ def _trace(text,plan,*,loss=None):
 def diagnostics(report):
     """Describe observed signatures. Never impute a market order from a net residual."""
     counts=Counter()
+    stock_gaps=[]
     by_resource={}
     for row in report['rows']:
         leg=row['legs'][0]
@@ -128,6 +129,9 @@ def diagnostics(report):
                 cause='matches_later_rate'
             else:
                 cause='unexplained_stock_delta'
+                if len(stock_gaps)<12:
+                    stock_gaps.append(dict(start=row['start'],resource=row['resource'],
+                                           closing_net_residual=round(leg['closing_net_residual'],6)))
             counts[cause]+=1
         name=row['resource']
         summary=by_resource.setdefault(name,dict(n=0,errors=0,absolute=0.0,worst=0.0,month=None))
@@ -141,7 +145,7 @@ def diagnostics(report):
         v['mae']=round(v.pop('absolute')/v['n'],6)
         v['worst']=round(v['worst'],6)
     return {k:report[k] for k in ('model','months','compared','failed','ledger_mismatches','abs_tol','rel_tol')} | {
-            'signals':dict(counts),'by_resource':by_resource}
+            'signals':dict(counts),'by_resource':by_resource,'stock_gaps':stock_gaps}
 
 
 def _timeline(frames,fleets,stages):
@@ -302,6 +306,28 @@ def audit(profile,*,fixtures=True):
                 certified=False)
 
 
+def paired_calibration(report):
+    """Score both frozen forecasts separately on the same matched months."""
+    _require(report['mode']=='B-A','Expected a matched comparison')
+    failed=[0,0]
+    masked=0
+    first=None
+    for row in report['rows']:
+        _require(len(row['legs'])==2,'Need two observed trajectories')
+        misses=[]
+        for i,leg in enumerate(row['legs']):
+            score=reconcile._errors(leg['actual'],leg['predicted'],report['abs_tol'],report['rel_tol'])
+            if not score['ok']:
+                failed[i]+=1
+                misses.append(dict(run=i,actual=score['actual'],predicted=score['predicted']))
+        if row['ok'] and misses:
+            masked+=1
+            if first is None:
+                first=dict(start=row['start'],resource=row['resource'],misses=misses)
+    return dict(difference_ok=report['ok'],predictions_ok=bool(report['rows']) and not any(failed),
+                failed_by_run=failed,masked_rows=masked,first_masked=first)
+
+
 def compare(left,right,*,fixtures=None):
     paths=[local(p,directory=True) for p in (left,right)]
     def receipts():return [digest(local(p/'logs/game.log')) for p in paths]
@@ -329,6 +355,7 @@ def compare(left,right,*,fixtures=None):
                 final_comparison_date=u['date'],censored=bool(a[1].get('loss') or b[1].get('loss')),
                 losses=[q[1].get('loss') for q in (a,b)],
                 to_controller=b[0]['params']['controller'],compared=report['compared'],failed=report['failed'],
+                calibration=paired_calibration(report),
                 first_two_difficulty=difficulty[:2],difficulty_summary=dict(Counter(difficulty)),
                 matched_input=True,contrast=('repeat' if a[0]['params']['controller']==b[0]['params']['controller']
                                              else 'controllers'),
