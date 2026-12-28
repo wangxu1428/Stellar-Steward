@@ -246,6 +246,9 @@ class Journal:
             if 'prior' in self.plan:
                 from .bills16 import shadow
                 record['shadow']=shadow(frame,self.plan['prior'],tag)
+            if 'commission' in self.plan:
+                from .commission16 import forecast
+                record['commission']=forecast(frame,self.plan)
             self.late+=int(remaining>0)
             with self.file.open('a',encoding='utf8',newline='\n') as stream:
                 stream.write(json.dumps(record,
@@ -287,6 +290,10 @@ def execute(node,template,params,*,steward=None,heartbeat=None,total=10800,tag=N
         plan=program.prepare(profile,source,tag,template,params,steward=steward,game=game)
         if orders_from is not None:
             plan['prior']=model
+            from .commission16 import learn
+            production=learn(node,model)
+            if production:
+                plan['commission']=production
             local(profile/'plan.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
         flags=program.arguments(plan)
         receipt={'run_id':tag,'opened':utc(),'build_hash':build,'flags':flags,

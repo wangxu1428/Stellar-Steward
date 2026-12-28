@@ -297,6 +297,9 @@ def audit(profile,*,fixtures=True):
     if 'prior' in plan:
         from .bills16 import score
         forecast=score(profile,profile.parent.parent)
+        if 'commission' in plan:
+            from .commission16 import verify
+            forecast['with_production']=verify(profile,plan,frames,meta)
     return dict(run_id=plan['run_id'],template=plan['template'],controller=plan['params']['controller'],
                 order_forecast=forecast,
                 build=meta['build'],baseline=plan['params']['baseline'],random=plan['params']['random'],

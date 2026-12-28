@@ -123,6 +123,7 @@ def _read_state(text):
     ships=_records(_block(text,'ships',0),1)
     orders=[]
     completions=[]
+    mines=[]
     for number in owned:
         fleet=_lookup(fleets,number)
         kind=_one(r'^\t\tship_class=shipclass_(\w+)$',fleet,'ship class')
@@ -132,6 +133,17 @@ def _read_state(text):
                 _require(_num(ship,'fleet',2)==number,'membership')
                 date=_one(r'^\t\tconstruction_date=\s*"(\d+\.\d+\.\d+)"$',ship,'ship date')
                 completions.append(dict(kind=kind,date=date))
+                if kind=='mining_station' and '\n\t\t\torbit=\n' in fleet:
+                    orbit=_block(_block(fleet,'orbit',3),'orbitable',4)
+                    if '\t\t\t\t\tplanet=' in orbit:
+                        target=_num(orbit,'planet',5)
+                        body=_lookup(planets,target)
+                        _require(_num(body,'shipclass_orbital_station',3)==number,'orbital station')
+                        for key in _block(body,'deposits',3).split():
+                            deposit=_lookup(deposits,int(key))
+                            _require(_num(_block(deposit,'deposit_holder',2),'id',3)==target,'deposit holder')
+                            output=_one(r'^\t\ttype="(\w+)"$',deposit,'station deposit')
+                            mines.append(dict(date=date,deposit=output))
         if '\t\t\tbuild_orbital_station_order=\n' in fleet:
             order=_block(_block(fleet,'current_order',2),'build_orbital_station_order',3)
             orders.append(dict(kind=_one(r'^\t\t\t\tclass=shipclass_(\w+)$',order,'station'),
@@ -142,7 +154,7 @@ def _read_state(text):
         pending=_queued(item,country,deposits,designs)
         if pending is not None:
             orders.append(pending)
-    return dict(space_miner_councillors=miners,capital_deposits=sorted(types),
+    return dict(space_miner_councillors=miners,capital_deposits=sorted(types),mines=mines,
                 ships=_fleet_counts(fleets,owned),current_orders=orders,
                 ship_dates=sorted(completions,key=lambda r:r['date']))
 
