@@ -65,7 +65,9 @@ def check_job(template,params):
         raise ValueError('Smoke is a short passive test')
     if template in ('orders','sensors','panel') and (params['months']>12 or params['controller'] not in ('native','passive')):
         raise ValueError('Daily order trace requires a passive or native run of at most one year')
-    if template!='decade' and params['controller'] in _TRIALS:
+    if template=='campaign' and (params['months']!=120 or params['controller']!='native' or params['random']!='saved'):
+        raise ValueError('Require ten years and a supported campaign controller')
+    if template not in ('decade','campaign') and params['controller'] in _TRIALS:
         raise ValueError('Economic trials require decade')
     if template=='decade' and (params['months']!=120 or params['controller'] not in ('native',*_TRIALS) or params['random']!='saved'):
         raise ValueError('Decade requires 120 months of saved randomness and an approved arm')
@@ -250,7 +252,7 @@ graphics={
 sound_fx_volume=0.000000
 music_volume=0.000000
 master_volume=0.000000
-autosave='''+('1' if template in ('orders','decade') else '0')+'''
+autosave='''+('1' if template in ('orders','decade','campaign') else '0')+'''
 autosave_to_cloud=no
 tutorial=0
 show_startup_game_info="Corona Borealis v4.6"
@@ -298,16 +300,19 @@ show_startup_game_info="Corona Borealis v4.6"
         files.update(casualties)
         extra=dict(technology=table,casualties=1)
     panel_entry=''
-    if template in ('panel','decade'):
+    if template in ('panel','decade','campaign'):
         from .panel17 import compile_panel
         from . import drift17
         from .runner import digest
         extra['panel_rule']=digest(drift17.__file__)
-        if template=='decade':
+        if template in ('decade','campaign'):
             from . import forecast18
             extra['trend_rule']=digest(forecast18.__file__)
         probes,panel_entry,extra['panel']=compile_panel(tag,target)
         files.update(probes)
+        if template=='campaign':
+            from .actions19 import hooks
+            files.update(hooks(tag,extra['panel']))
     for fn,body in files.items():
         _write(folder/fn,body)
     events=_events(tag,template,params['controller'],census='technology' in extra)
