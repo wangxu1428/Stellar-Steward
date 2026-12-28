@@ -1,5 +1,36 @@
 # 群星自动测试台
 
+## 连续换月与八项独立实验
+
+以下命令从仓库根目录执行。NATIVE、RULE、LEARNED 是三个相同开局、不同控制器的 4.6.2 十年实验目录。SAVE1 至 SAVE3 是三份终盘存档。GAME 是安装目录。实机文件只在本地读取。最后一条需要 CuPy 和 NVIDIA GPU，只生成合成数据。
+
+~~~sh
+python -B -m research.trace23 NATIVE RULE LEARNED --repeats 12
+python -B -m lab.wake23 NATIVE RULE LEARNED
+python -B -m research.shards23 NATIVE RULE LEARNED
+python -B -m research.frozen23 NATIVE RULE LEARNED --repeats 4
+python -B -m lab.checkpoint23 NATIVE RULE LEARNED
+python -B -m lab.assets23 --game GAME --repeats 9
+python -B -m lab.routes23 SAVE1 SAVE2 SAVE3
+python -B -m research.check23
+~~~
+
+### 选择重算方式
+
+逐月回放用 month23.Monthly.settle。局部事件用继承的 update。船坞参数不变时，同一候选在相对月份 t 的新账本等于旧账本加库存差，再加 t 乘以扣除战争消耗后的净收支差。施工与船期按相对日期计，不能直接把旧计划的第 2 月当作新计划的第 1 月。增援目标只限制候选资格。订单、预付、缺口和选择仍逐项重评。船坞参数变化重建船期和现金流。切换规则、模板、成员或行顺序必须重建缓存。settle 与 update 都要求一个缓存由一个写入者负责。
+
+trace23 同时比较旧全算、旧缓存、只平移、平移加时间维重排、开启计时、重排后全算。每组从首月独立建表，差分校验在计时外完成。TickWindow 可选，按每个时间窗内的实测延迟报告分位数，未在常规换月开启。
+
+GPU 一组 32 个线程处理一个候选的 25 个结算时点。保持有符号 64 位整数及负数向下取整。check23 比较完整数组并轮换执行顺序。若事先知道船坞、建设和增援目标将大面积变化，可对批量独立情景用 warp23.rebuild(planner, raw) 直接返回完整状态。它不修改已有缓存。切勿把该结果当成已发布的新版本。
+
+### 其余六项的边界
+
+- wake23 按完工钩子的实测日期安排派生复核，取消和改期校验世代号。适合每日稀疏触发，按月扫描通常更快。
+- shards23 固定顺序发布同月结果，只并行互不反馈的独立面板。frozen23 为六组策略共用只读输入，区分输入内存与完整推演的峰值。
+- checkpoint23 仅在独立临时数据库做事务中断、恢复和损坏实验，验证需要源记录。不会迁移或改写正在运行的数据库。
+- assets23 只缓存科技目录，按版本、解包层顺序与内容重新核对，未实现压缩包或 replace_path。
+- routes23 复用同一快照下的最短路，逐条独立断边。预算耗尽返回待继续，完成后的空路径才表示不可达。图或船厂归属变化后重建。
+
 ## 五项决策联动实验
 
 在根目录运行以下命令。最后一条需要同一开局、三个不同控制器的本地 4.6.2 实验目录。日志不会发送至 GPU。
@@ -95,7 +126,7 @@ python -B -m research.rank17 --out work/checks/pair17
 
 ```sh
 python -B -m unittest discover -s lab -t .
-python -B -m unittest discover -s research
+python -B -c "from pathlib import Path; import unittest; unittest.main(module=None, argv=['unittest']+['research.'+p.stem for p in sorted(Path('research').glob('test*.py'))])"
 python -B -m research.industry14 --count 8192
 ```
 
