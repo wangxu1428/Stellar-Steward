@@ -6,6 +6,13 @@ from .atlas40 import parse, build, reconstruct
 
 
 class Atlas(unittest.TestCase):
+    def test_escaped_formula_is_one_value(self):
+        formula=r'@\[( $NUM$ + 2 ) / 3 ]'
+        rows=parse('a = '+formula+' b = 9')
+        self.assertEqual([r[-1] for r in rows],[formula,'9'])
+        with self.assertRaises(ValueError):
+            parse('a = '+formula[:-1])
+
     def test_order_scopes_and_quotes(self):
         rows=parse('a = { x >= 1 x < 2 # }\n y = "#\\" }" { p q } z = @[ x + y ] }')
         self.assertEqual([r[3] for r in rows],['a','x','x','y','','','','z'])

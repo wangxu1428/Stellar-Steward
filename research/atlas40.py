@@ -15,7 +15,7 @@ import sqlite3
 import time
 
 ROOTS = ('common','events','map','prescripted_countries','unchecked_defines','dlc_metadata')
-TOKEN = re.compile(r'#[^\n]*|"(?:[^"\\]|\\.)*"|@\[[^\]]*\]|>=|<=|!=|==|\?=|[{}=<>]|[^\s{}="#<>!?]+|[!?"]')
+TOKEN = re.compile(r'#[^\n]*|"(?:[^"\\]|\\.)*"|@\\?\[[^\]]*\]|>=|<=|!=|==|\?=|[{}=<>]|[^\s{}="#<>!?]+|[!?"]')
 OPS = {'>=','<=','!=','==','?=','=','>','<'}
 LABEL = re.compile(r'^\s*([^\s:#]+):[0-9]*\s*"')
 KINDS = {'scripted_effects':'effect','scripted_triggers':'trigger',
@@ -57,6 +57,8 @@ def parse(text):
         tok=m[0]
         if tok=='"':
             raise ValueError(f"unclosed quote at {line}")
+        if tok.startswith(('@[','@\\[')) and not tok.endswith(']'):
+            raise ValueError(f"unclosed expression at {line}")
         if tok[0]!='#':
             tokens.append((tok,line))
         line+=tok.count('\n')
