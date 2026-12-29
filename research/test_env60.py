@@ -8,6 +8,25 @@ from .test_industrial56 import sample
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_recovery_reallocates_jobs_without_granting_resources(self):
+        from .intent60 import apply
+        from .production56 import S
+
+        env = Economy([sample(), sample(True), sample()])
+        env.s.net.zero_()
+        env.s.net[0, 7] = -100 * S
+        env.s.net[1, 1] = -100 * S
+        env.s.net[2, 5] = -100 * S
+        original = env.s.shares.clone()
+        stock = env.s.stock.clone()
+        apply(env.b, env.s, env.f, torch.tensor([6, 6, 6]))
+        self.assertTrue(torch.equal(stock, env.s.stock))
+        self.assertTrue(torch.equal(original.sum(1), env.s.shares.sum(1)))
+        self.assertGreater(env.s.shares[0, 6].item(), original[0, 6].item())
+        self.assertGreater(env.s.shares[1, 1].item(), original[1, 1].item())
+        self.assertEqual(env.s.shares[1, 3].item(), 0)
+        self.assertTrue(torch.equal(original[2], env.s.shares[2]))
+
     def test_reference_parity_and_partial_tail(self):
         seats = [sample(), sample(True)]
         env = Economy(seats, months=25)
@@ -31,7 +50,7 @@ class EnvironmentTests(unittest.TestCase):
         env = Economy([sample(True)], months=24)
         obs = env.observation().clone()
         q = env.counterfactual()
-        self.assertEqual(tuple(q.shape), (1, 6))
+        self.assertEqual(tuple(q.shape), (1, 7))
         self.assertTrue(torch.equal(obs, env.observation()))
         self.assertEqual(env.s.elapsed, 0)
         for i in (0, 1, 4):
@@ -53,7 +72,7 @@ class EnvironmentTests(unittest.TestCase):
         env = Economy([sample()])
         for bad in (
             [-1],
-            torch.tensor([6]),
+            torch.tensor([7]),
             torch.tensor([True]),
             torch.tensor([1.0]),
             torch.tensor([[1]]),
@@ -69,7 +88,7 @@ class EnvironmentTests(unittest.TestCase):
 
         env = Economy([sample(), sample(True)])
         base = env.s.shares.clone()
-        for k in (1, 2, 3, 4, 5, 0):
+        for k in (1, 2, 3, 4, 5, 6, 0):
             action = torch.tensor([k, k])
             apply(env.b, env.s, env.f, action)
             first = env.s.shares.clone()

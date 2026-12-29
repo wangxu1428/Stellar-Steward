@@ -1,4 +1,4 @@
-"""Deterministic six-action relative-value policy."""
+"""Deterministic relative-value policy."""
 
 from __future__ import annotations
 
@@ -7,16 +7,18 @@ import math
 import torch
 from torch import nn
 
+from .intent60 import ACTIONS
+
 
 class Policy(nn.Module):
-    """Map [N,D] observations to six action scores."""
+    """Map [N,D] observations to one score per action."""
 
     def __init__(self, dim: int, hidden: int = 48) -> None:
         super().__init__()
         if dim <= 0 or hidden <= 0:
             raise ValueError("dim and hidden must be positive")
         self.dim = int(dim)
-        self.net = nn.Sequential(nn.Linear(dim, hidden), nn.Tanh(), nn.Linear(hidden, 6))
+        self.net = nn.Sequential(nn.Linear(dim, hidden), nn.Tanh(), nn.Linear(hidden, len(ACTIONS)))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if x.ndim != 2 or x.shape[1] != self.dim:
@@ -40,9 +42,9 @@ def _validate(x, q=None):
             not isinstance(q, torch.Tensor)
             or q.dtype != torch.float32
             or q.ndim != 2
-            or tuple(q.shape) != (x.shape[0], 6)
+            or tuple(q.shape) != (x.shape[0], len(ACTIONS))
         ):
-            raise ValueError("q must be float32 [N,6]")
+            raise ValueError("expected one float32 value per row and action")
         if q.device != x.device:
             raise ValueError("x and q must share a device")
         if not bool(torch.isfinite(q).all().item()):

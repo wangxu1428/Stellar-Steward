@@ -51,7 +51,7 @@ def review(env, model, incumbent=None):
         or ((incumbent < 0) | (incumbent >= len(ACTIONS))).any()
     ):
         raise ValueError("bad plan")
-    # Keep old suffix, six constant plans, full neural policy, and six
+    # Keep old suffix, all constant plans, full neural policy, and six
     # one-decision deviations from the old plan. Never read a future snapshot.
     k = len(ACTIONS)
     width = 2 * k + 2

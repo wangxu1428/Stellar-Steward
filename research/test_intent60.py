@@ -83,5 +83,5 @@ class IntentTests(unittest.TestCase):
         b, s, f = self.setup_case()
         before = s.shares.clone()
         with self.assertRaises(ValueError):
-            apply(b, s, f, torch.tensor([0, 6, 1], dtype=torch.int64))
+            apply(b, s, f, torch.tensor([0, 7, 1], dtype=torch.int64))
         self.assertTrue(torch.equal(before, s.shares))

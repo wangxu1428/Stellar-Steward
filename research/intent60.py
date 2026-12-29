@@ -2,7 +2,7 @@
 
 import torch
 
-ACTIONS = ("balanced", "reserve", "industry", "science", "fleet", "expand")
+ACTIONS = ("balanced", "reserve", "industry", "science", "fleet", "expand", "recover")
 DIM = 68
 S = 100000
 
@@ -95,7 +95,7 @@ def apply(b, s, f, actions):
         or actions.shape != (n,)
         or bool(((actions < 0) | (actions >= len(ACTIONS))).any())
     ):
-        raise ValueError("actions must be int64[N] on state device in 0..5")
+        raise ValueError("expected one valid action ID per row")
 
     # Exact planning56.init staffing targets, including hive adjustment.
     base = s.shares.new_tensor([92, 105, 100, 94, 78, 150, 49, 55])[None, :].expand(n, -1).clone()
@@ -107,19 +107,34 @@ def apply(b, s, f, actions):
     chosen = base.clone()
     enabled = s.enabled.to(torch.bool)
 
-    # Move 20 thousandths from enabled donor roles to the enabled target only.
+    # Role 6 produces unity, role 7 trade. Science is not a stored currency
+    # and influence has no corresponding civilian job here. Neither can be
+    # substituted. A deficit changes priorities only if the caller opts in.
+    stock_lane = s.stock.new_tensor([0, 1, 2, 3, 4, 7, 7, 6])
+    stock = s.stock.index_select(1, stock_lane)
+    drain = (-s.net.index_select(1, stock_lane)).clamp_min(0)
+    valid = b.valid.index_select(1, stock_lane) & enabled & (drain > 0)
+    valid[:, 5] = False
+    # The most urgent role has the shortest remaining runway.
+    runway = (stock * 1000 // drain.clamp_min(1)).masked_fill(~valid, 10**17)
+    time_left, weakest = runway.min(1)
+    recovery = (actions == 6) & (time_left < 24000)
+
+    # Transfer target share from enabled donor roles. Cumulative rounding
+    # conserves the allocation even when only a few roles are available.
     # Payroll positions 4 and 5 produce alloys and research. Position 7 is trade.
     target = torch.where(actions == 2, 4, 5)
-    tilt = (actions == 2) | (actions == 3)
+    target = torch.where(recovery, weakest, target)
+    tilt = (actions == 2) | (actions == 3) | recovery
     receiver = torch.nn.functional.one_hot(target, 8).to(torch.bool) & enabled
     donors = enabled & ~receiver
     weights = base.clamp_min(0) * donors
-    cuts = (weights * 20 // weights.sum(1, keepdim=True).clamp_min(1)).to(chosen.dtype)
-    remainder = (20 * donors.any(1).to(torch.int64) - cuts.sum(1)).clamp_min(0)
-    first_donor = donors.to(torch.int64).argmax(1)
-    cuts.scatter_add_(1, first_donor[:, None], remainder[:, None])
+    available = weights.sum(1)
+    amount = torch.where(recovery, 180, 20).minimum(available)
+    cumulative = weights.cumsum(1) * amount[:, None] // available[:, None].clamp_min(1)
+    cuts = torch.cat((cumulative[:, :1], cumulative[:, 1:] - cumulative[:, :-1]), 1)
     can_tilt = tilt & receiver.any(1) & donors.any(1)
-    chosen += receiver.to(chosen.dtype) * (20 * can_tilt[:, None])
+    chosen += receiver.to(chosen.dtype) * (amount * can_tilt)[:, None]
     chosen -= cuts * can_tilt[:, None]
 
     reserve = actions == 1

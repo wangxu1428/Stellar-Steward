@@ -33,7 +33,7 @@ class PlannerChecks(unittest.TestCase):
         model = Policy(3)
         with torch.no_grad():
             model.net[-1].weight.zero_()
-            model.net[-1].bias.copy_(torch.tensor([1.0, 1.01, 0.0, 0.0, 0.0, 0.0]))
+            model.net[-1].bias.copy_(torch.tensor([1.0, 1.01, 0.0, 0.0, 0.0, 0.0, 0.0]))
         self.assertEqual(choose(model, torch.zeros(1, 3), 0.1).item(), 0)
 
     def test_holdout_cannot_select_weights(self):

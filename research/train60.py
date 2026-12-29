@@ -44,19 +44,28 @@ def fingerprint(seats):
 
 
 def training_rows(seats, copies, seed):
-    """Inventory stress variants. A new variant never becomes a new test seat."""
+    """Inventory and recurring-cost stresses applied only to training starts."""
     if type(copies) is not int or not 1 <= copies <= 256:
         raise ValueError("invalid augmentation")
     rng = torch.Generator().manual_seed(seed)
     rows = []
     for i in range(copies):
-        for seat in seats:
+        for index, seat in enumerate(seats):
             e = copy.deepcopy(seat)
             if i:
                 factors = torch.randint(35, 181, (8,), generator=rng).tolist()
                 for k in (0, 1, 2, 3, 4, 6, 7):
                     if e["stock"][k] >= 0:
                         e["stock"][k] = e["stock"][k] * factors[k] // 100
+                # Synthetic fixed expenses in an unscaled budget bucket.
+                # No future frames, test identities or named empire exceptions.
+                if i % 2:
+                    resources = [j for j in (0, 1, 2, 3, 4, 7) if e["stock"][j] > 0]
+                    if resources:
+                        resource = resources[(index + i // 2) % len(resources)]
+                        cost = max(0, e["net"][resource]) + max(1, e["stock"][resource] // 18)
+                        e["cash"][1][14][resource] += cost
+                        e["net"][resource] -= cost
             rows.append(e)
     return rows
 
@@ -181,7 +190,7 @@ def run(
             }
         )
     elapsed = time.perf_counter() - start
-    # No selection on the held-out history. Include all six fixed strategies.
+    # No selection on the held-out history. Include every fixed strategy.
     static = list(range(len(ACTIONS)))
     vals, delays, acts = evaluate(valid, months, interval, device, static + models)
     best = int(vals[len(static) :].mean((1, 2)).argmax())
