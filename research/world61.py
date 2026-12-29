@@ -151,6 +151,7 @@ class Galaxy:
             (profiles or {}).get("enabled", False), device=device, dtype=torch.bool
         ).expand(*z.shape, 3)
         self.danger = self.alive & False
+        self.campaign = None
 
     def view(self, x):
         return x.reshape(self.batch, self.n, *x.shape[1:])
@@ -278,6 +279,8 @@ class Galaxy:
             cuts = s.shares // 4 * selected[:, None]
             s.shares -= cuts
             s.shares[:, job] += cuts.sum(1)
+        if self.campaign is not None:
+            self.campaign.prepare(self, live)
         f.frontier |= (self.neutral == 0).flatten()
         before = s.techs.clone()
         start_outposts = s.outposts.clone()
@@ -315,12 +318,16 @@ class Galaxy:
         fleet = self.starting + self.view(s.ships)
         if self.turn == self.arrival:
             self.hazard = self.scale * 25000 * active
+        if self.campaign is not None:
+            self.campaign.arrive(self, active)
         hazard = self.hazard > 0
         aim = self.noise(2, 1)[:, 0, 0] % self.n
         world = self.land * live
         self.hazard, lost, destroyed, contributed = invade(
             self.hazard, fleet, power, world, commit, aim, 2500 * self.scale
         )
+        if self.campaign is not None:
+            self.campaign.respond(self, hazard)
         self.losses(lost)
         self.stats["aid"] += contributed
         self.land -= destroyed
