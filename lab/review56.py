@@ -18,7 +18,13 @@ def date(t):
 
 
 def key(x):
+    if not isinstance(x, (list, tuple)) or len(x)<4:
+        raise ValueError('short case key')
     a,t,j,k=x[:4]
+    if any(type(v) is not int for v in (a,t,j,k)):
+        raise ValueError('case key must contain integers')
+    if not 0<=a<len(ARMS) or t<0 or j<0 or not 0<=k<2:
+        raise ValueError('case key out of range')
     return (ARMS[a],date(t),str(j),('能量','矿物')[k])
 
 
@@ -27,7 +33,9 @@ def money(n):
 
 
 def classify(x):
-    if len(x)!=31 or sum(x[19:25])>1:
+    if not isinstance(x, (list, tuple)) or len(x)!=31:
+        raise ValueError('check case shape')
+    if sum(x[19:25])>1:
         raise ValueError('check case shape or ambiguous branch')
     a,t,j,k=x[:4]
     paid=x[9+k]
@@ -115,27 +123,73 @@ def marked(witness,rewards):
 
 
 def review(source,report,destination,proof=None,witness=None,rewards=None):
-    with source.open(encoding='utf-8-sig') as f:
-        old=list(csv.DictReader(f))
-    rows=json.loads(report.read_bytes())['rows']
+    with source.open(encoding='utf-8-sig',newline='') as f:
+        reader=csv.DictReader(f)
+        if reader.fieldnames is None or any(name not in reader.fieldnames for name in (*HEAD[:4],'主账差额')):
+            raise ValueError('missing CSV header')
+        old=list(reader)
+    try:
+        doc=json.loads(report.read_bytes())
+        rows=doc['rows']
+    except (KeyError,TypeError,json.JSONDecodeError):
+        raise ValueError('report must contain rows') from None
+    if not isinstance(rows,list):
+        raise ValueError('report rows must be an array')
     if (bool(witness)!=bool(rewards)) or (witness and not proof):
         raise ValueError('colony evidence requires counters, markers and payouts')
     markers=marked(witness,rewards) if witness else None
+    csv_keys=[]
+    for row in old:
+        try:
+            values=tuple(row[name] for name in HEAD[:4])
+            residual=Decimal(row['主账差额'])
+            if any(value is None or value=='' for value in values) or not residual.is_finite():
+                raise ValueError
+            csv_keys.append(values)
+        except (KeyError,TypeError,ValueError,ArithmeticError):
+            raise ValueError('missing or invalid CSV key or main ledger difference') from None
+    csv_key_set=set(csv_keys)
+    if len(csv_key_set)!=len(csv_keys):
+        raise ValueError('duplicate CSV key')
+
+    mapped={}
+    for x in rows:
+        if not isinstance(x,(list,tuple)) or len(x)!=31:
+            raise ValueError('check case shape')
+        k=key(x)
+        if k in mapped:
+            raise ValueError('duplicate report key')
+        mapped[k]=x
+    if set(mapped)!=csv_key_set:
+        raise ValueError('different cohort keys')
+
     inspected={}
     if proof:
-        independent=json.loads(proof.read_bytes())['cases']
-        inspected={key(v):v for v in independent}
-        if len(inspected)!=len(rows) or len(inspected)!=len(independent):
-            raise ValueError('evidence row count')
-    mapped={key(x):x for x in rows}
-    if len(mapped)!=len(old) or len(mapped)!=len(rows):
-        raise ValueError('different cohort size')
+        try:
+            independent=json.loads(proof.read_bytes())['cases']
+        except (KeyError,TypeError,json.JSONDecodeError):
+            raise ValueError('proof must contain cases') from None
+        if not isinstance(independent,list):
+            raise ValueError('proof cases must be an array')
+        for v in independent:
+            if not isinstance(v,(list,tuple)) or len(v)<13:
+                raise ValueError('proof case is too short')
+            k=key(v)
+            if k in inspected:
+                raise ValueError('duplicate evidence key')
+            inspected[k]=v
+        if set(inspected)!=csv_key_set:
+            raise ValueError('different evidence keys')
     result=[]
-    for row in old:
-        x=mapped.pop(tuple(row[k] for k in HEAD[:4]))
-        if Decimal(row['主账差额'])*100000!=x[4]:
+    for row,csv_key in zip(old,csv_keys):
+        x=mapped[csv_key]
+        try:
+            residual=Decimal(row['主账差额'])
+        except (TypeError,ValueError,ArithmeticError):
+            raise ValueError('invalid old residual') from None
+        if not residual.is_finite() or residual*100000!=x[4]:
             raise ValueError('old residual changed')
-        result.append(verified(x,inspected[key(x)],markers) if proof else classify(x))
+        result.append(verified(x,inspected[csv_key],markers) if proof else classify(x))
     with destination.open('x',encoding='utf-8-sig',newline='') as f:
         writer=csv.writer(f)
         writer.writerow(HEAD+(('新增独立线索','计数对应奖励','同日计时器对应费用') if proof else ()))
