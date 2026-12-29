@@ -6,13 +6,21 @@ from types import SimpleNamespace as NS
 import torch
 
 from .discovery65 import Science, effect
-from .fronts65 import Fronts
+from .fronts65 import Fronts, ordinary_wake
 from .production56 import S
 from .realm65 import Finale, allocation, virtual_bonus
 from .society65 import Works, plan, schedule
 
 
 class Rules(unittest.TestCase):
+    def test_sleepers(self):
+        peak = torch.tensor([70000, 70001, 120000, 120001, 220000])
+        draws = torch.tensor([1, 1, 180000, 180000, 1000000])
+        self.assertFalse(ordinary_wake(2395, peak, draws)[0].any())
+        gate, wake = ordinary_wake(2400, peak, draws)
+        self.assertEqual(gate.tolist(), [False, True, True, True, True])
+        self.assertEqual(wake.tolist(), [False, True, False, True, False])
+
     def test_virtual_and_modifiers(self):
         self.assertEqual(
             virtual_bonus(torch.tensor([1, 7, 8])).tolist(), [650, 50, -50]

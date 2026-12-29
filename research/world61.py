@@ -346,6 +346,8 @@ class Galaxy:
             delivered = self.view(s.ships - hulls)
         if self.turn == self.arrival:
             self.hazard = self.scale * 25000 * active
+        if realm is not None:
+            realm.fronts.observe(self, fleet, power, live)
         if self.campaign is not None:
             self.campaign.arrive(self, active)
         hazard = self.hazard > 0

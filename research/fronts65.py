@@ -1,10 +1,20 @@
 """Separate pressure scenarios, in fleet equivalents. These magnitudes are experimental."""
 
+import math
+
 import torch
 
 from .invasion61 import invade
 
 NAMES = ("contingency", "prethoryn", "awakened")
+
+
+def ordinary_wake(year, peak, roll):
+    """Two peaceful eligible sleepers. Approximate first event with exponential clocks."""
+    eligible = (year >= 2400) & (peak > 70000)
+    slow = round(-math.expm1(-2 * 5 / 75) * 1_000_000)
+    fast = round(-math.expm1(-2 * 5 / 37.5) * 1_000_000)
+    return eligible, eligible & (roll <= torch.where(peak > 120000, fast, slow))
 
 
 class Fronts:
@@ -23,6 +33,23 @@ class Fronts:
         self.growth = z.new_tensor([2500, 3100, 650])
         self.timing = torch.stack([c.arrival, (c.arrival + 6).clamp_max(54), z + 32], 1)
         self.factor = torch.stack([g.scale, g.scale, z + 1], 1)
+        self.first_eligible = torch.zeros_like(z)
+        self.peak = torch.zeros_like(z)
+        if getattr(c, "sleepers", False):
+            self.timing[:, 2] = -1
+            # Two observed starting powers averaged. Map using 70 per 100 sim points.
+            self.strength[2] = 522746 * 10 // 7
+
+    def observe(self, g, fleet, power, live):
+        if not self.enabled or not getattr(self.c, "sleepers", False):
+            return
+        year = 2200 + 5 * g.turn
+        peak = (fleet * power * live).amax(1) * 7 // 10
+        wait = (self.stage[:, 2] == 0) & live.any(1)
+        self.peak = self.peak.maximum(peak * wait)
+        eligible, triggered = ordinary_wake(year, peak, g.noise(232, 1)[:, 0, 0])
+        self.first_eligible += year * (self.first_eligible == 0) * eligible * wait
+        self.timing[:, 2] = torch.where(triggered & wait, g.turn, self.timing[:, 2])
 
     def arrive(self, g, active):
         fresh = (

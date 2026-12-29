@@ -117,6 +117,8 @@ def trial(
             [f.arrival, f.cleared, f.stage, f.loss, f.taken], -1
         ).tolist(),
         living=g.alive.sum(1).tolist(),
+        sleep_gate=c.fronts.first_eligible.tolist(),
+        strongest_pending=c.fronts.peak.tolist(),
         endings=g.result.tolist(),
         weapons=int(c.science.power.sum()),
         discoveries=int(c.science.value.sum()),
@@ -144,7 +146,7 @@ def trial(
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["paired", "survival", "search"])
+    p.add_argument("mode", choices=["paired", "survival", "search", "sleepers"])
     p.add_argument("out", type=Path)
     p.add_argument("--openings", type=Path, required=True)
     p.add_argument("--model", type=Path, required=True)
@@ -175,7 +177,13 @@ def main():
         )
     else:
         result = trial(
-            seats, model, bank, a.count, device=a.device, survival=a.mode == "survival"
+            seats,
+            model,
+            bank,
+            a.count,
+            device=a.device,
+            survival=a.mode == "survival",
+            sleepers=a.mode == "sleepers",
         )
     with a.out.open("x") as f:
         json.dump(result, f, allow_nan=False)

@@ -37,6 +37,7 @@ class Realm(Calibrated):
     path_class = Finale
     survival = False
     multiple = True
+    sleepers = False
     no_research = False
     growth_actions = True
     rotation = 0
