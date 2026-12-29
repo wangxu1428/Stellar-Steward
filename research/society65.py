@@ -138,17 +138,22 @@ class Works:
         width = max(map(len, rows))
         self.rows = z.new_tensor([row + [row[-1]] * (width - len(row)) for row in rows])
 
-    def begin(self, g, science, live, objective, bio):
+    def begin(self, g, science, live, objective, bio, wonder=False):
         # One megaproject slot. No undiscovered site, no borrowed construction points.
         keys = science.key
         allowed = science.mask[:, keys[1:]] & science.mask[:, keys[0], None]
-        # Dyson and decompressor require an additional unlock, unavailable by default.
-        allowed[:, :2] = False
+        if wonder:
+            allowed[:, :2] &= science.wonders[:, None]
+            allowed[:, 2:] = False
+        else:
+            allowed[:, :2] = False
         target = objective.new_tensor([4, 2, 3, 5])[objective]
         rank = objective.new_tensor([0, 0, 6, 4, 5, 3, 2]) + 10 * (
             target[:, None] == torch.arange(len(self.names), device=live.device)
         )
         kind = rank.masked_fill(~allowed, -1).argmax(1)
+        if wonder:
+            kind = torch.where(allowed[:, 1] & (objective == 2), 1, kind)
         self.kind = torch.where((self.stage == 0) & (self.left == 0), kind, self.kind)
         row = self.rows[self.kind, self.stage.clamp_max(self.rows.shape[1] - 1)]
         stock = g.e.s.stock

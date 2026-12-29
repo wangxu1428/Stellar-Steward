@@ -85,7 +85,17 @@ def trial(
     if n == 2:
         assert (c.treatment.sum(1) == 8).all()
         compare = paired(
-            [dict(x, seed=seed + x["run"] // 2, arm=x["run"] % 2) for x in rows]
+            [
+                dict(
+                    x,
+                    seed=seed + x["run"] // 2,
+                    arm=x["run"] % 2,
+                    win=x["win"]
+                    and sum(w["win"] for w in rows[16 * x["run"] : 16 * x["run"] + 16])
+                    == 1,
+                )
+                for x in rows
+            ]
         )
     paths = funnel(
         [
@@ -103,6 +113,13 @@ def trial(
         war_steps=int(c.war_turns.sum()),
         consulted=int(c.turns.sum()),
         arrivals=(f.arrival > 0).sum(0).tolist(),
+        fronts=torch.stack(
+            [f.arrival, f.cleared, f.stage, f.loss, f.taken], -1
+        ).tolist(),
+        living=g.alive.sum(1).tolist(),
+        endings=g.result.tolist(),
+        weapons=int(c.science.power.sum()),
+        discoveries=int(c.science.value.sum()),
         cleared=(f.cleared > 0).sum(0).tolist(),
         losses=f.loss.sum(0).tolist(),
         land_lost=f.taken.sum(0).tolist(),
@@ -113,10 +130,12 @@ def trial(
         checkpoints=checkpoints,
         early_tech=int((c.science.first > 0).sum()),
         projects={
-            k: int(((c.works.kind == j) & (c.works.stage > 0)).sum())
+            k: int(((p.kind == j) & (p.stage > 0)).sum())
             for j, k in enumerate(c.works.names)
+            for p in [c.wonder if j < 2 else c.works]
         },
-        finished=int(c.works.completed.sum()),
+        finished=int((c.works.completed + c.wonder.completed).sum()),
+        wonder_unlocks=int(c.science.wonders.sum()),
         extra_ships=int(c.shipyard_gain.sum()),
         ascensions={k: int(c.gov.active(s, k).sum()) for k in c.gov.keys[20:]},
         rows=rows,
@@ -140,6 +159,10 @@ def main():
         torch.cuda.set_per_process_memory_fraction(0.035)
     model = restore(a.model, a.device)
     bank = json.loads(lzma.decompress(a.rules.read_bytes()))
+    if len(bank.get("initial", [])) != 16:
+        raise ValueError(
+            "compile rules with --initial containing 16 opening technology lists"
+        )
     data = json.loads(lzma.decompress(a.openings.read_bytes()))
     seats = data["main"]["empires"] + data["second"]["empires"]
     if a.mode == "search":

@@ -29,6 +29,10 @@ class FleetBudget(Navy):
         return (s.fleet_start < target) & room
 
 
+def virtual_bonus(worlds):
+    return (750 - 100 * worlds).clamp_min(-900)
+
+
 class Realm(Calibrated):
     path_class = Finale
     survival = False
@@ -75,6 +79,7 @@ class Realm(Calibrated):
         self.fronts = Fronts(g, self, self.multiple)
         self.gov = Government(data, g, self, machine)
         self.works = Works(g, data)
+        self.wonder = Works(g, data)
         self.science = Science(data, g, self.initial)
         self.fx = self.gov.effects.clone()
         self.origins = b.shipyards.clone()
@@ -137,7 +142,12 @@ class Realm(Calibrated):
         self.live = live.flatten()
         self.ascend = (self.path > 0).flatten()
         self.gov.apply(s)
-        self.fx = self.gov.effects + self.works.mod + self.science.effects
+        self.fx = (
+            self.gov.effects + self.works.mod + self.wonder.mod + self.science.effects
+        )
+        if self.no_research:
+            self.yard.study.zero_()
+            self.yard.learn.zero_()
         x = self.fx
         self.yards = self.works.yards()
         b.shipyards = self.origins + self.yards
@@ -158,13 +168,23 @@ class Realm(Calibrated):
         self.works.begin(
             g, self.science, self.live, self.objective.flatten(), self.yard.bio
         )
+        # Proxy a free perk after five completed trees. Options still require paid research.
+        self.science.wonders |= (
+            self.works.completed.bool() & (s.picks >= 30) & self.live
+        )
+        self.wonder.begin(
+            g,
+            self.science,
+            self.live,
+            self.objective.flatten(),
+            self.yard.bio,
+            wonder=True,
+        )
         self.war_turns += g.war.any(2) & live
         self.pay_projects(g, live)
         self.resource = (x[:, 11] + 6 * (x[:, 14] + self.stability)).clamp_min(-500)
         self.resource += self.gov.active(s, "synthetics") * x[:, 26]
-        self.resource += self.gov.active(s, "virtuality") * (
-            1750 - 250 * s.worlds
-        ).clamp(-900, 1500)
+        self.resource += self.gov.active(s, "virtuality") * virtual_bonus(s.worlds)
         self.wages = (
             (
                 1000
@@ -214,6 +234,8 @@ class Realm(Calibrated):
         flow[:, 0, 12, 8:] = flow[:, 0, 12, 8:] * (1000 + self.fx[:, 20, None]) // 1000
         flow[:, 0, 12] += self.works.flow.clamp_min(0)
         flow[:, 1, 12] += (-self.works.flow).clamp_min(0)
+        flow[:, 0, 12] += self.wonder.flow.clamp_min(0)
+        flow[:, 1, 12] += (-self.wonder.flow).clamp_min(0)
 
     def charge(self, b, s, f):
         f[:, 1, 11, :8] = f[:, 1, 11, :8] * self.upkeep[:, None] // 1000
@@ -227,6 +249,7 @@ class Realm(Calibrated):
             g.e.f.technology | self.no_research,
         )
         self.works.settle(live.flatten())
+        self.wonder.settle(live.flatten())
 
     def power(self, g):
         # Equipment tiers affect combat. Generic non-military completions add no firepower.

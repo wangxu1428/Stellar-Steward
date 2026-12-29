@@ -10,7 +10,16 @@ EFFECTS = "all_technology_research_speed empire_size_mult empire_size_pops_mult 
 
 
 def effect(mod):
-    return [round(mod.get(k, 0) * (1 if k.endswith("_add") else 1000)) for k in EFFECTS]
+    values = [
+        round(mod.get(k, 0) * (1 if k.endswith("_add") else 1000)) for k in EFFECTS
+    ]
+    values[16] += round(mod.get("planet_technician_energy_produces_mult", 0) * 1000)
+    values[12] += round(
+        mod.get("worker_and_simple_drone_cat_bonus_workforce_mult", 0) * 1000
+    )
+    for i in (19, 20):
+        values[i] += round(mod.get("stations_produces_mult", 0) * 1000)
+    return values
 
 
 def priority(bank):
@@ -106,6 +115,11 @@ class Science:
             + [keys[x["tech"]] for x in bank["mega"].values()]
         )
         self.roll = 0
+        self.wonders = torch.zeros_like(seed, dtype=torch.bool)
+        self.options = [
+            (keys[x["tech"]], table[x["tech"]]["area"])
+            for x in list(bank["mega"].values())[:2]
+        ]
         self.held = seed.new_full((len(seed), 3), -1)
         self.first = seed * 0
 
@@ -150,6 +164,11 @@ class Science:
                 selected = offer[self.row, pick]
                 choices.append(torch.where(score[self.row, pick] >= 0, selected, -1))
             candidate = torch.stack(choices, 1)
+            # Perk options bypass the zero draw weight, never price or prerequisites.
+            for col, area in self.options:
+                candidate[:, area] = torch.where(
+                    self.wonders & legal[:, col], col, candidate[:, area]
+                )
             self.held = torch.where(self.held < 0, candidate, self.held)
             selected = self.held.clamp_min(0)
             price = (

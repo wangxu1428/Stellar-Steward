@@ -5,14 +5,27 @@ from types import SimpleNamespace as NS
 
 import torch
 
-from .discovery65 import Science
+from .discovery65 import Science, effect
 from .fronts65 import Fronts
 from .production56 import S
-from .realm65 import Finale, allocation
+from .realm65 import Finale, allocation, virtual_bonus
 from .society65 import Works, plan, schedule
 
 
 class Rules(unittest.TestCase):
+    def test_virtual_and_modifiers(self):
+        self.assertEqual(
+            virtual_bonus(torch.tensor([1, 7, 8])).tolist(), [650, 50, -50]
+        )
+        x = effect(
+            {
+                "planet_technician_energy_produces_mult": 0.05,
+                "stations_produces_mult": 0.10,
+                "worker_and_simple_drone_cat_bonus_workforce_mult": 0.05,
+            }
+        )
+        self.assertEqual([x[i] for i in (12, 16, 19, 20)], [50, 50, 100, 100])
+
     def test_balanced_assignment(self):
         seats = torch.arange(16)
         for start in (9000, 9032, 9064):
@@ -75,6 +88,11 @@ class Rules(unittest.TestCase):
         self.assertFalse(w.flow.any())
         w.settle(live)
         self.assertEqual(w.flow[:, 0].tolist(), [0, 0, 100 * S])
+        science.wonders = torch.tensor([False, True, True])
+        science.mask[:, 1] = True
+        wonder = Works(g, bank)
+        wonder.begin(g, science, live, z.flatten(), ~live, wonder=True)
+        self.assertEqual(wonder.paid[:, 4].tolist(), [0, 0, 5000 * S])
 
     def test_split_deployments(self):
         z = torch.zeros((1, 16), dtype=torch.long)

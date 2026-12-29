@@ -186,7 +186,23 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("game", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument(
+        "--initial", type=Path, help="JSON list of 16 lists of starting technology keys"
+    )
     args = p.parse_args()
     bank = compile_bank(args.game)
+    if args.initial:
+        rows = json.loads(args.initial.read_bytes())
+        if (
+            not isinstance(rows, list)
+            or len(rows) != 16
+            or any(
+                not isinstance(row, list)
+                or any(not isinstance(k, str) or k not in bank["tech"] for k in row)
+                for row in rows
+            )
+        ):
+            raise ValueError("invalid starting technology lists")
+        bank["initial"] = rows
     with args.out.open("xb") as f:
         f.write(lzma.compress(json.dumps(bank).encode()))
