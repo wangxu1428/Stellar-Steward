@@ -150,6 +150,8 @@ def service(b,s,f,freeze):
     f[:,1,11,0]+=ships*1050+s.support*b.cost*1000+8*S*s.in_transit
     f[:,1,11,4]+=ships*350
     f[:,1,11,6]+=ships*250
+    if hasattr(s,"navy"):
+        f[:,1,11,:8]+=s.navy.extra(b,s,freeze.upkeep)
     f[:,1,11]=torch.where(freeze.upkeep[:,None],b.service,f[:,1,11])
     # A station bundle represents several deposits. Survey and payments live
     # in the queue model. Grand Admiral affects extraction on finished sites.

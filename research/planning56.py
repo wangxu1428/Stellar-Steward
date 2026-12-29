@@ -125,8 +125,10 @@ def ship_plan(b,s,f):
     support=available&~colony&(s.support_start<support_target)&~f.support
     target=(s.elapsed+12)*s.urgency//480
     capacity=35+30*s.worlds+25*(s.bases+b.starbases)+s.outposts*3
-    fleet=(available&~colony&~support&(s.fleet_start<target)&
-           (b.naval+s.naval_gain<capacity*(1+b.bonus))&~f.fleet)
+    wants=(s.fleet_start<target)&(b.naval+s.naval_gain<capacity*(1+b.bonus))
+    if hasattr(s,"navy"):
+        wants=s.navy.request(b,s,wants)
+    fleet=available&~colony&~support&wants&~f.fleet
     return free,colony,support,fleet
 
 
