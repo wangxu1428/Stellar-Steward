@@ -158,8 +158,9 @@ class Galaxy:
 
     def legal(self):
         p = self.profiles
+        reserved = getattr(self.campaign, "reserved_slot", 0)
         return eligibility(
-            self.view(self.e.s.picks) // 6,
+            self.view(self.e.s.picks) // 6 - reserved,
             p["independent"],
             p["office"],
             p["excluded"],

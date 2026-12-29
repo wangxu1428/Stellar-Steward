@@ -7,13 +7,13 @@ from .rules63 import Scenario
 
 
 @torch.inference_mode()
-def measure(seats, model, device="cuda"):
+def measure(seats, model, device="cuda", campaign=Scenario):
     seeds = list(range(1437, 1461))
     ix = torch.arange(4 * len(seeds), device=device)
     scale = ix.new_tensor([1, 5, 25])[ix // 4 % 3]
     arrival = torch.where(ix % 4 < 2, 40, 10)
     g, c, _ = build(
-        seats, model, seeds, 4, device, scale=scale, arrival=arrival, campaign=Scenario
+        seats, model, seeds, 4, device, scale=scale, arrival=arrival, campaign=campaign
     )
     g.dlc = g.dlc & (ix % 2 == 0)[:, None, None]
     markers = []

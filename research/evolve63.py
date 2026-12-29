@@ -7,8 +7,8 @@ from random import Random
 import torch
 
 from .ablation63 import build
+from .objectives63 import Bounded
 from .paired63 import compare
-from .rules63 import Scenario
 
 # Zero inherits the original assistant. No adversary labels or future events as input.
 GENES = (9, 9, 9, 3, 4, 3, 4, 2)
@@ -55,14 +55,26 @@ def decide(g, c, genes):
 
 
 @torch.inference_mode()
-def match(seats, model, seeds, genes, device, *, focal=None, styles=None):
+def match(
+    seats,
+    model,
+    seeds,
+    genes,
+    device,
+    *,
+    focal=None,
+    styles=None,
+    campaign=Bounded,
+    legacy_schedule=False,
+):
     b, n, _ = genes.shape
     if n != 16 or b % len(seeds):
         raise ValueError("unbalanced layout")
     width = b // len(seeds)
     case = torch.arange(b, device=device) // width
     scale = case.new_tensor([1, 5, 25])[case % 3]
-    arrival = torch.where(case % 2 == 0, 40, 10)
+    timing = case if legacy_schedule else case + case // 16
+    arrival = torch.where(timing % 2 == 0, 40, 10)
     g, c, _ = build(
         seats,
         model,
@@ -71,7 +83,7 @@ def match(seats, model, seeds, genes, device, *, focal=None, styles=None):
         device,
         scale=scale,
         arrival=arrival,
-        campaign=Scenario,
+        campaign=campaign,
     )
     if styles is not None:
         c.style = torch.where(focal, c.style, styles[:, None])
@@ -89,14 +101,14 @@ def match(seats, model, seeds, genes, device, *, focal=None, styles=None):
     return g, c, wins
 
 
-def bracket(seats, model, pop, rnd, device):
+def bracket(seats, model, pop, rnd, device, campaign=Bounded):
     seeds = list(range(9000 + rnd * 32, 9032 + rnd * 32))
     # Every genome faces all 15 rivals, in every seat twice.
     idx = torch.arange(16, device=device)
     offset = torch.arange(32, device=device)
     order = (idx[None, :] + offset[:, None]) % 16
     genes = idx.new_tensor(pop)[order]
-    g, c, wins = match(seats, model, seeds, genes, device)
+    g, c, wins = match(seats, model, seeds, genes, device, campaign=campaign)
     counts = torch.zeros_like(idx).scatter_add_(
         0, order.flatten(), wins.long().flatten()
     )
@@ -110,7 +122,7 @@ def bracket(seats, model, pop, rnd, device):
     )
 
 
-def search(seats, model, device="cuda", rounds=4, path=None):
+def search(seats, model, device="cuda", rounds=4, path=None, campaign=Bounded):
     history = []
     if path and Path(path).exists():
         history = json.loads(Path(path).read_text())
@@ -125,7 +137,7 @@ def search(seats, model, device="cuda", rounds=4, path=None):
             gene = mutate(rng, rng.choice(parents))
             if gene not in pop:
                 pop.append(gene)
-        stats = bracket(seats, model, pop, rnd, device)
+        stats = bracket(seats, model, pop, rnd, device, campaign)
         if not sum(stats["wins"]):
             raise RuntimeError("no terminal learning signal")
         best = sorted(range(16), key=lambda j: -stats["wins"][j])[:4]
@@ -139,7 +151,16 @@ def search(seats, model, device="cuda", rounds=4, path=None):
 
 
 @torch.inference_mode()
-def challenge(seats, model, champion, device="cuda", offset=70000, repeats=1):
+def challenge(
+    seats,
+    model,
+    champion,
+    device="cuda",
+    offset=70000,
+    repeats=1,
+    campaign=Bounded,
+    legacy_schedule=False,
+):
     # Each block crosses all four opposing schools with all 16 seats.
     count = 64 * repeats
     seeds = list(range(offset, offset + count))
@@ -157,7 +178,17 @@ def challenge(seats, model, champion, device="cuda", offset=70000, repeats=1):
     schools = (case // 16) % 4
     focal = torch.arange(16, device=device)[None, :] == pos[:, None]
     genes = row.new_tensor(variants)[row % width, None, :] * focal[:, :, None]
-    g, c, wins = match(seats, model, seeds, genes, device, focal=focal, styles=schools)
+    g, c, wins = match(
+        seats,
+        model,
+        seeds,
+        genes,
+        device,
+        focal=focal,
+        styles=schools,
+        campaign=campaign,
+        legacy_schedule=legacy_schedule,
+    )
     data = torch.stack(
         [
             case + offset,

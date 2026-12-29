@@ -114,10 +114,11 @@ class Scenario(Campaign):
     """Five-year envelope. Concurrent hubs share an offensive damage pool."""
 
     program_picks = 18
+    path_class = EvidencePaths
 
     def __init__(self, g, *args):
         super().__init__(g, *args)
-        g.paths = EvidencePaths(g.z)
+        g.paths = self.path_class(g.z)
         self.contact = Contact(g)
         self.events = self
         self.hub_peak = g.hazard.clone()

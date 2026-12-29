@@ -53,6 +53,10 @@ class Paths:
     def activity(self, b, kills, hunt):
         return b * (kills * 15 + hunt * 700) * (self.stage < 4)
 
+    def rivals(self, alive, g, kills, captured, tech, science):
+        self.points += (kills * 45 + captured * 800) * (alive & (self.route == NEMESIS))
+        self.points += g * (tech * 800 + science * 250)
+
     def projects(self, b, high):
         return b & (self.stage < 2), b & (self.stage == 2) & ~high
 
@@ -92,8 +96,7 @@ class Paths:
         g = (self.route == GENESIS) & active
         b = (self.route == BEAST) & active
         # Opponent losses and actual occupations, never clicks, generate menace.
-        self.points += (kills * 45 + captured * 800) * (alive & (self.route == NEMESIS))
-        self.points += g * (tech * 800 + science * 250)
+        self.rivals(alive, g, kills, captured, tech, science)
         self.points += self.activity(b, kills, hunt)
         self.dark += consumed * 10000 * n + (tech * 25 + science * 10) * g
         stage = self.stage.clone()
