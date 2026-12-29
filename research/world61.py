@@ -386,6 +386,10 @@ class Galaxy:
         # A task force sent to the crisis cannot fight a second battle this interval.
         deployed = (fleet * commit // 100) * hazard[:, None] * active[:,None]
         home = (fleet - deployed) * live
+        if hasattr(realm,"pursuit"):
+            pressure = realm.pursuit.strike(self,home,power,live)
+            self.losses(pressure)
+            home = home - pressure
         boss = (
             (path.route == BEAST)
             & (path.stage == 4)
@@ -457,6 +461,9 @@ class Galaxy:
             ((path.route == NEMESIS) & (path.peak >= 4))
             | ((path.route == BEAST) & (path.stage >= 3))
         )
+        if hasattr(realm,"pursuit"):
+            special=realm.pursuit.resolve(self,live,special)
+            self.danger |= realm.pursuit.alarm(self,live)
         self.alive = torch.where(active[:, None], self.land > 0, self.alive)
         # A separate conventional scoreboard, never a proxy for a completed special ending.
         # Observed coefficients, proxy inputs. Capable reserves provide no direct score.

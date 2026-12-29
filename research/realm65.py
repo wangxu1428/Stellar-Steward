@@ -47,8 +47,8 @@ class Realm(Calibrated):
     def __init__(self, g, *args):
         data = self.bank
         seats = self.openings
-        if len(seats) != 16:
-            raise ValueError("require 16 profiles")
+        if len(seats) != g.n or len(self.initial) != g.n:
+            raise ValueError("one profile and tech list per seat")
         original = g.z.new_tensor([x["bonus"] for x in seats])
         seat = torch.arange(g.n, device=g.z.device)
         rotation = self.rotation

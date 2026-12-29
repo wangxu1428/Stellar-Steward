@@ -9,11 +9,14 @@ from .invasion61 import invade
 NAMES = ("contingency", "prethoryn", "awakened")
 
 
-def ordinary_wake(year, peak, roll):
-    """Two peaceful eligible sleepers. Approximate first event with exponential clocks."""
+def ordinary_wake(year, peak, roll, count=2):
+    """Approximate the first eligible sleeper event with exponential clocks."""
     eligible = (year >= 2400) & (peak > 70000)
-    slow = round(-math.expm1(-2 * 5 / 75) * 1_000_000)
-    fast = round(-math.expm1(-2 * 5 / 37.5) * 1_000_000)
+    if count not in (1, 2):
+        raise ValueError("unsupported sleeper count")
+    period = 50 if count == 1 else 75
+    slow = round(-math.expm1(-count * 5 / period) * 1_000_000)
+    fast = round(-math.expm1(-count * 10 / period) * 1_000_000)
     return eligible, eligible & (roll <= torch.where(peak > 120000, fast, slow))
 
 
@@ -57,7 +60,9 @@ class Fronts:
         peak = (fleet * power * live).amax(1) * 7 // 10
         wait = (self.stage[:, 2] == 0) & live.any(1)
         self.peak = self.peak.maximum(peak * wait)
-        eligible, triggered = ordinary_wake(year, peak, g.noise(232, 1)[:, 0, 0])
+        eligible, triggered = ordinary_wake(
+            year, peak, g.noise(232, 1)[:, 0, 0], getattr(self.c, "sleeper_count", 2)
+        )
         self.first_eligible += year * (self.first_eligible == 0) * eligible * wait
         self.timing[:, 2] = torch.where(triggered & wait, g.turn, self.timing[:, 2])
 

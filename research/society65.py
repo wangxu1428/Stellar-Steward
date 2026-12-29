@@ -76,7 +76,7 @@ class Government:
                 )
             tables.append(rows)
         job = g.z.flatten()
-        variant = (g.seed[:, None] + torch.arange(16, device=job.device)) % 12
+        variant = (g.seed[:, None] + torch.arange(g.n, device=job.device)) % 12
         args = (
             torch.stack(
                 [

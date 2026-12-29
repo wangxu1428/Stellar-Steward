@@ -49,10 +49,10 @@ class Science:
         n = len(table)
         seed = g.seed[:, None].expand_as(g.z).flatten()
         self.row = torch.arange(len(seed), device=seed.device)
-        self.seed = seed * 17 + self.row % 16
+        self.seed = seed * 17 + self.row % g.n
         self.mask = seed.new_tensor(
             [[t in known for t in table] for known in start]
-        ).bool()[self.row % 16]
+        ).bool()[self.row % g.n]
         self.power = seed * 0
         self.value = seed * 0
         self.effects = seed.new_zeros((len(seed), len(EFFECTS)))
