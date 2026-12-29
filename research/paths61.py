@@ -50,6 +50,23 @@ class Paths:
         accept = valid & alive & (requested > 0) & (requested <= 3) & (self.route == 0)
         self.route = torch.where(accept, requested, self.route)
 
+    def activity(self, b, kills, hunt):
+        return b * (kills * 15 + hunt * 700) * (self.stage < 4)
+
+    def projects(self, b, high):
+        return b & (self.stage < 2), b & (self.stage == 2) & ~high
+
+    def award(self, born, meal, stage):
+        return born * (2000 + stage * 4000) + meal * 5000
+
+    def grow(self, pain):
+        self.hearts += pain.long()
+        return self.hearts >= 3
+
+    def promote(self, active, tech):
+        thresholds = self.gates[(self.route - 1).clamp_min(0)]
+        self.peak = self.peak.maximum((self.points[..., None] >= thresholds).sum(-1))
+
     def advance(
         self,
         *,
@@ -77,14 +94,13 @@ class Paths:
         # Opponent losses and actual occupations, never clicks, generate menace.
         self.points += (kills * 45 + captured * 800) * (alive & (self.route == NEMESIS))
         self.points += g * (tech * 800 + science * 250)
-        self.points += b * (kills * 15 + hunt * 700) * (self.stage < 4)
+        self.points += self.activity(b, kills, hunt)
         self.dark += consumed * 10000 * n + (tech * 25 + science * 10) * g
         stage = self.stage.clone()
         # Only the precursor can pay. No reuse of construction time on the next stage.
         high = self.peak >= 4
         needle = g & high & (stage == 0)
-        egg = b & (stage < 2)
-        feeding = b & (stage == 2) & ~high
+        egg, feeding = self.projects(b, high)
         food_goal = (
             (50000 + stage * 50000) * egg + feeding * 10000 + needle * bio * 25000
         )
@@ -114,7 +130,7 @@ class Paths:
         self.spent_dark += built * dark_cost
         self.food -= (built | meal) * food_goal
         self.metal -= built * metal_goal
-        self.points += (built & egg) * (2000 + stage * 4000) + meal * 5000
+        self.points += self.award(built & egg, meal, stage)
         self.points -= (built & needle) * 17500
         self.stage += built.long()
 
@@ -127,12 +143,10 @@ class Paths:
         # Transfer, survive growing pains, defeat a nontrivial final opponent.
         link = b & high & (stage == 2)
         pain = b & (stage == 3)
-        self.hearts += pain.long()
-        self.stage += (link | (pain & (self.hearts >= 3))).long()
+        self.stage += (link | (pain & self.grow(pain))).long()
         boss = b & (stage == 4) & hunt & (might >= 3500)
         self.stage += boss.long()
-        thresholds = self.gates[(self.route - 1).clamp_min(0)]
-        self.peak = self.peak.maximum((self.points[..., None] >= thresholds).sum(-1))
+        self.promote(active, tech)
         won = (
             (n & (self.stage == 4))
             | (g & (stage == 2) & self.core & black_hole)

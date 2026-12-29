@@ -129,7 +129,7 @@ def congress(seats, model, *, seeds=12, seed=1437, device="cpu", turns=60):
         play = timeline[:terminal, i]
         report.append(
             dict(
-                seed=seed + i // 6,
+                seed=seed + i // width,
                 scenario=SCENARIOS[int(case[i])],
                 assisted=bool(assisted[i]),
                 year=2200 + 5 * terminal,

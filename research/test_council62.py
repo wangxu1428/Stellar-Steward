@@ -91,6 +91,7 @@ class CampaignTests(unittest.TestCase):
     def test_matched_tournament(self):
         data = congress(demo()["second"]["empires"], Policy(FEATURES), seeds=1, turns=1)
         self.assertEqual(data["rows"], 8)
+        self.assertEqual({x["seed"] for x in data["records"]}, {1437})
         self.assertEqual(data["records"][-1]["scenario"], "late_defense")
         for a, b in zip(data["records"][::2], data["records"][1::2]):
             self.assertEqual(a["objectives"], b["objectives"])

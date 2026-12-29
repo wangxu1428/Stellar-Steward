@@ -28,6 +28,8 @@ PRIOR = (
 class Campaign:
     """All tensors live on the world device. No access to future crisis targets."""
 
+    program_picks = 12
+
     def __init__(self, g, objective, style, preference, hive, arrival, assisted, model):
         if g.turn or g.arrival < g.turns or g.campaign is not None:
             raise ValueError("campaign owns the invasion clock from the initial step")
@@ -57,7 +59,7 @@ class Campaign:
         unity = g.view(s.stock)[:, :, 7]
         pref = self.preference
         eligible = ~self.hive | (pref == 1) | (pref == 2)
-        ready = live & eligible & (self.path == 0) & (g.view(s.picks) >= 12)
+        ready = live & eligible & (self.path == 0) & (g.view(s.picks) >= self.program_picks)
         ready &= (unity >= 1000 * S) & (g.view(s.techs) >= 4)
         self.path = torch.where(ready, pref, self.path)
         bill = 1000 * S * ready

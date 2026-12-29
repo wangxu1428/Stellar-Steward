@@ -283,6 +283,9 @@ class Galaxy:
             self.campaign.prepare(self, live)
         f.frontier |= (self.neutral == 0).flatten()
         before = s.techs.clone()
+        event_rules = getattr(self.campaign, "events", None)
+        if event_rules is not None:
+            hulls = s.ships.clone()
         start_outposts = s.outposts.clone()
         # Existing monthly kernel retains all its original ledger checks.
         short = torch.zeros_like(before)
@@ -316,6 +319,8 @@ class Galaxy:
         self.auction(live, (industry == 4) | (path.route == GENESIS))
         power = 100 + arms * 30 + self.view(s.techs).clamp_max(110)
         fleet = self.starting + self.view(s.ships)
+        if event_rules is not None:
+            delivered = self.view(s.ships - hulls)
         if self.turn == self.arrival:
             self.hazard = self.scale * 25000 * active
         if self.campaign is not None:
@@ -335,7 +340,10 @@ class Galaxy:
         pair = live[:, :, None] & live[:, None, :]
         want = (torch.arange(self.n, device=target.device) == target[..., None]) & pair
         offers = offer.bool()[..., None] & ~self.danger[:, None, :]
-        trust, pact, can = treaties(live, offers, want, self.trust, self.pact, hazard)
+        if event_rules is None:
+            trust, pact, can = treaties(live, offers, want, self.trust, self.pact, hazard)
+        else:
+            trust, pact, can, want = event_rules.relations(self, live, offers, want, hazard)
         self.trust = torch.where(active[:, None, None], trust, self.trust)
         self.pact = torch.where(active[:, None, None], pact, self.pact)
         attack = want & can
@@ -365,6 +373,8 @@ class Galaxy:
         # Split actual enemy losses among their direct opponents (round down).
         share = losses // self.war.sum(1).clamp_min(1)
         killed = (self.war * share[:, None, :]).sum(2)
+        if event_rules is not None:
+            event_rules.record(self, delivered, share, home)
         seized = change.clamp_min(0)
         self.stats["attacks"] += attack.any(2)
         self.stats["captured"] += seized

@@ -49,7 +49,7 @@ class AuditPaths(Paths):
         return food, metal, win
 
 
-def build(seats, model, seeds, arms, device, *, scale=1, arrival=40):
+def build(seats, model, seeds, arms, device, *, scale=1, arrival=40, campaign=Campaign):
     n = len(seats)
     if n != 16:
         raise ValueError("this protocol requires 16 seats")
@@ -84,7 +84,7 @@ def build(seats, model, seeds, arms, device, *, scale=1, arrival=40):
         goals=goals,
         scale=scale,
     )
-    c = Campaign(g, objective, style, pref, hive, ix * 0 + arrival, ix >= 0, model)
+    c = campaign(g, objective, style, pref, hive, ix * 0 + arrival, ix >= 0, model)
     return g, c, ix % arms
 
 
