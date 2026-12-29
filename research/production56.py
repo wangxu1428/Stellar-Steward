@@ -129,6 +129,8 @@ def payroll(b,s,freeze):
     f[:,1,7,1]+=first_trader*4*S*b.hive//100
     # Apply productivity only to payroll, not to fixed income or stored goods.
     f[:,0,:8]=f[:,0,:8]*(S+s.productivity[:,None,None])//S
+    if hasattr(s,"yard"):
+        s.yard.adjust(b,s,f)
     # Explicit ablations preserve the anchor month and freeze one marginal link.
     f[:,:,3:5]=torch.where(freeze.processing[:,None,None,None],b.cash[:,:,3:5],f[:,:,3:5])
     f[:,1,5]=torch.where(freeze.research_cost[:,None],b.cash[:,1,5],f[:,1,5])
@@ -142,6 +144,9 @@ def service(b,s,f,freeze):
     # New corvette-equivalents incur costs separately from observed ship bills,
     # which also include existing civilian ships. No capital charge here.
     ships=s.ships*b.cost
+    if hasattr(s,"yard"):
+        ships-=s.yard.special*b.cost
+        f[:,1,11,:8]+=s.yard.bill
     f[:,1,11,0]+=ships*1050+s.support*b.cost*1000+8*S*s.in_transit
     f[:,1,11,4]+=ships*350
     f[:,1,11,6]+=ships*250

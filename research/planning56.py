@@ -196,11 +196,18 @@ def start_ships(b,s,f,stock):
     stock[:,4]-=attendant*b.hull*S
     rate=115*b.hull*S//100
     fleet=requested&(stock[:,4]>=rate+reserve)
+    yard=getattr(s,"yard",None)
+    if yard is not None:
+        upgraded=yard.order(s,stock,free,requested,reserve)
+        fleet &= ~upgraded
     stock[:,4]-=rate*fleet
     tag=launch.long()*2+attendant.long()*3+fleet.long()
     duration=2+10*launch.long()
+    if yard is not None:
+        tag+=upgraded.long()
+        duration=torch.where(upgraded,yard.duration,duration)
     s.ship_clock,s.ship_work=admit(free,tag,duration,s.ship_clock,s.ship_work)
-    s.fleet_start+=fleet
+    s.fleet_start+=tag==1
     s.support_start+=attendant
     s.colony_start+=launch
     return rate*fleet,price,attendant*b.hull*S
@@ -217,6 +224,8 @@ def pay(b,s,f,stock):
     bills[:,5,1],bills[:,6,4]=network*270*S,base*350*S
     fleet,colony,support=start_ships(b,s,f,stock)
     bills[:,1,4],bills[:,2],bills[:,3,4]=fleet,colony,support
+    if hasattr(s,"yard"):
+        bills[:,1,:]+=s.yard.debit
     army=((s.army_wait==0)&(s.army<s.outposts)&(stock[:,1]>=450*S)&~f.fleet)
     bills[:,7,1]=army*100*S
     stock[:,1]-=bills[:,7,1]
@@ -257,6 +266,8 @@ def progress(s):
     s.ships+=(done&(s.ship_work==1)).sum(1)
     s.support+=(done&(s.ship_work==3)).sum(1)
     s.naval_gain=s.ships*5
+    if hasattr(s,"yard"):
+        s.yard.finish(s,done)
     s.ship_work.masked_fill_(done,0)
     s.ship_clock=(s.ship_clock-1).clamp_min(0)
     s.ship_gate=(s.ship_gate-1).clamp_min(0)
@@ -299,10 +310,15 @@ def staff(b,s,f,arrived,net,missing):
     s.jobs[:,:8]+=hires
     s.jobs[:,8]-=hires.sum(1)
     s.size=b.initial[:,2]+(s.population-b.population)//200+10*s.colonies+s.outposts+s.finished//2
-    s.research+=net[:,8:].clamp_min(0)
+    points=net[:,8:].clamp_min(0)
+    if hasattr(s,"yard"):
+        points=s.yard.research(points,f.technology)
+    s.research+=points
     price=(2200+550*s.tech_level)*(1000+2*(s.size[:,None]-100).clamp_min(0))*100
     done=(s.research>=price)&(~f.technology)[:,None]
     s.research-=done*price
     s.tech_level+=done
     s.techs=s.tech_level.sum(1)
+    if hasattr(s,"yard"):
+        s.techs+=s.yard.completed
     s.productivity=(s.techs*900).clamp_max(30000)

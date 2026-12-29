@@ -67,6 +67,9 @@ class Paths:
         self.hearts += pain.long()
         return self.hearts >= 3
 
+    def needle_ready(self):
+        return self.peak >= 4
+
     def promote(self, active, tech):
         thresholds = self.gates[(self.route - 1).clamp_min(0)]
         self.peak = self.peak.maximum((self.points[..., None] >= thresholds).sum(-1))
@@ -102,7 +105,7 @@ class Paths:
         stage = self.stage.clone()
         # Only the precursor can pay. No reuse of construction time on the next stage.
         high = self.peak >= 4
-        needle = g & high & (stage == 0)
+        needle = g & self.needle_ready() & (stage == 0)
         egg, feeding = self.projects(b, high)
         food_goal = (
             (50000 + stage * 50000) * egg + feeding * 10000 + needle * bio * 25000

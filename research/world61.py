@@ -71,6 +71,7 @@ class Galaxy:
         scale=1,
         profiles=None,
         goals=None,
+        rosters=None,
     ):
         """Each seat needs an explicit eligibility profile to enter a special route."""
         if (
@@ -82,9 +83,16 @@ class Galaxy:
             raise ValueError("invalid scenario")
         self.n, self.batch = len(seats), len(seeds)
         self.turn, self.turns, self.arrival = 0, turns, arrival
-        self.e = Economy(
-            seats * self.batch, goals, months=240, interval=12, device=device
+        if rosters is not None and (
+            len(rosters) != self.batch or any(len(x) != self.n for x in rosters)
+        ):
+            raise ValueError("one roster per galaxy")
+        initial = (
+            seats * self.batch
+            if rosters is None
+            else [seat for group in rosters for seat in group]
         )
+        self.e = Economy(initial, goals, months=240, interval=12, device=device)
         self.e.months = turns * 60
         self.e.f.market.fill_(True)  # replace unilateral trades with a shared auction
         z = self.e.s.ships.reshape(self.batch, self.n).clone()
@@ -216,6 +224,8 @@ class Galaxy:
         s.ships -= new
         s.fleet_start -= new
         s.naval_gain = s.ships * 5
+        if hasattr(s, "yard"):
+            s.yard.casualties(s, new)
         self.e.b.naval = self.starting.flatten() * 5
         self.e.b.military = self.starting.flatten().clone()
         self.stats["loss"] += loss
@@ -320,6 +330,8 @@ class Galaxy:
         self.auction(live, (industry == 4) | (path.route == GENESIS))
         power = 100 + arms * 30 + self.view(s.techs).clamp_max(110)
         fleet = self.starting + self.view(s.ships)
+        if hasattr(s, "yard"):
+            power = s.yard.power(self, power, fleet)
         if event_rules is not None:
             delivered = self.view(s.ships - hulls)
         if self.turn == self.arrival:
@@ -334,6 +346,8 @@ class Galaxy:
         )
         if self.campaign is not None:
             self.campaign.respond(self, hazard)
+        if hasattr(s, "yard"):
+            s.yard.crisis_losses += lost.flatten()
         self.losses(lost)
         self.stats["aid"] += contributed
         self.land -= destroyed
@@ -342,9 +356,13 @@ class Galaxy:
         want = (torch.arange(self.n, device=target.device) == target[..., None]) & pair
         offers = offer.bool()[..., None] & ~self.danger[:, None, :]
         if event_rules is None:
-            trust, pact, can = treaties(live, offers, want, self.trust, self.pact, hazard)
+            trust, pact, can = treaties(
+                live, offers, want, self.trust, self.pact, hazard
+            )
         else:
-            trust, pact, can, want = event_rules.relations(self, live, offers, want, hazard)
+            trust, pact, can, want = event_rules.relations(
+                self, live, offers, want, hazard
+            )
         self.trust = torch.where(active[:, None, None], trust, self.trust)
         self.pact = torch.where(active[:, None, None], pact, self.pact)
         attack = want & can
@@ -384,6 +402,8 @@ class Galaxy:
         eat = (path.route == NEMESIS) & (path.peak == 4) & invest.bool() & live
         breach = (change < 0) | (destroyed > 0)
         consumed = (self.land - 1).clamp(0, 2) * eat * ~breach * (available >= 2)
+        if hasattr(s, "yard"):
+            consumed = consumed.minimum(self.view(s.yard.eaters))
         self.land -= consumed
         self.stats["stars"] += consumed
         stock = self.view(s.stock)

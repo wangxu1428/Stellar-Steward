@@ -50,10 +50,28 @@ def fleet_evidence(path):
         index = re.search(rb"\n\t\t\tgrowth_stage=(\d+)", v)
         idx = int(index[1]) if index else 0
         by_fleet[ref[1]][names[idx].decode() if idx < len(names) else "unknown"] += 1
+    powers = {}
+    for k, v in blocks(b, b"fleet"):
+        m = re.search(rb"\n\t\tmilitary_power=([\d.]+)", v)
+        if m:
+            powers[k] = float(m[1])
     for row in members.values():
         owned = row.pop("owned")
         all_owned = Counter()
-        for k in owned:
+        pure = []
+        for k in sorted(owned):
             all_owned.update(by_fleet[k])
+            if k in powers and len(by_fleet[k]) == 1:
+                name, count = next(iter(by_fleet[k].items()))
+                if name.startswith(("cosmo_crisis_", "crisis_")) or name in (
+                    "corvette",
+                    "destroyer",
+                    "cruiser",
+                    "battleship",
+                    "frigate",
+                    "star_eater",
+                ):
+                    pure.append([name, count, powers[k]])
+        row["pure"] = pure
         row.update(fleets=len(owned), counts=dict(all_owned))
     return members
