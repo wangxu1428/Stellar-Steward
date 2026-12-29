@@ -17,6 +17,15 @@ def ordinary_wake(year, peak, roll):
     return eligible, eligible & (roll <= torch.where(peak > 120000, fast, slow))
 
 
+def response(force, target, pact, first):
+    """First-interval bound. Only the defender and its prior partners can arrive."""
+    here = torch.arange(force.shape[1], device=force.device)[None, :] == target[:, None]
+    partner = pact.gather(2, target[:, None, None].expand(-1, force.shape[1], 1))[
+        :, :, 0
+    ]
+    return force * (here | partner | ~first[:, None])
+
+
 class Fronts:
     def __init__(self, g, c, enabled):
         self.c = c
@@ -29,6 +38,7 @@ class Fronts:
         self.loss = self.hp.clone()
         self.aid = self.hp.clone()
         self.taken = self.hp.clone()
+        self.delayed = self.hp.clone()
         self.strength = z.new_tensor([32000, 14000, 8500])
         self.growth = z.new_tensor([2500, 3100, 650])
         self.timing = torch.stack([c.arrival, (c.arrival + 6).clamp_max(54), z + 32], 1)
@@ -88,9 +98,16 @@ class Fronts:
             target = torch.where(
                 left.gather(1, target[:, None])[:, 0] > 0, target, left.argmax(1)
             )
+            force = allot[:, :, i]
+            if getattr(self.c, "local_response", False):
+                first = (self.arrival[:, i] == 2200 + 5 * g.turn) & active[:, i]
+                engaged = response(force, target, g.pact, first)
+                # Distant fleets stay deployed. They cannot also fight at home.
+                self.delayed[:, i] += (force - engaged).sum(1)
+                force = engaged
             new, loss, damage, paid = invade(
                 self.hp[:, i] * active[:, i],
-                allot[:, :, i],
+                force,
                 power,
                 world,
                 commit * 0 + 100,

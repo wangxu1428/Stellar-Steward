@@ -6,13 +6,23 @@ from types import SimpleNamespace as NS
 import torch
 
 from .discovery65 import Science, effect
-from .fronts65 import Fronts, ordinary_wake
+from .fronts65 import Fronts, ordinary_wake, response
 from .production56 import S
 from .realm65 import Finale, allocation, virtual_bonus
 from .society65 import Works, plan, schedule
 
 
 class Rules(unittest.TestCase):
+    def test_prior_partners_only(self):
+        fleet = torch.tensor([[4, 10, 20], [0, 10, 20]])
+        pact = torch.zeros((2, 3, 3), dtype=torch.bool)
+        pact[0, 0, 1] = True
+        result = response(
+            fleet, torch.tensor([1, 2]), pact, torch.tensor([True, False])
+        )
+        self.assertEqual(result.tolist(), [[4, 10, 0], [0, 10, 20]])
+        self.assertEqual(int((fleet - result).sum()), 20)
+
     def test_sleepers(self):
         peak = torch.tensor([70000, 70001, 120000, 120001, 220000])
         draws = torch.tensor([1, 1, 180000, 180000, 1000000])

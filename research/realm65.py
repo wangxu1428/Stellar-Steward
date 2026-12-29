@@ -38,6 +38,7 @@ class Realm(Calibrated):
     survival = False
     multiple = True
     sleepers = False
+    local_response = False
     no_research = False
     growth_actions = True
     rotation = 0

@@ -118,6 +118,7 @@ def trial(
         ).tolist(),
         living=g.alive.sum(1).tolist(),
         sleep_gate=c.fronts.first_eligible.tolist(),
+        delayed=c.fronts.delayed.sum(0).tolist(),
         strongest_pending=c.fronts.peak.tolist(),
         endings=g.result.tolist(),
         weapons=int(c.science.power.sum()),
@@ -146,7 +147,9 @@ def trial(
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["paired", "survival", "search", "sleepers"])
+    p.add_argument(
+        "mode", choices=["paired", "survival", "search", "sleepers", "response"]
+    )
     p.add_argument("out", type=Path)
     p.add_argument("--openings", type=Path, required=True)
     p.add_argument("--model", type=Path, required=True)
@@ -183,7 +186,8 @@ def main():
             a.count,
             device=a.device,
             survival=a.mode == "survival",
-            sleepers=a.mode == "sleepers",
+            sleepers=a.mode in ("sleepers", "response"),
+            local_response=a.mode == "response",
         )
     with a.out.open("x") as f:
         json.dump(result, f, allow_nan=False)
