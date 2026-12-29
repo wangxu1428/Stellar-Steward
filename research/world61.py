@@ -314,7 +314,10 @@ class Galaxy:
         self.land += gained
         tech = self.view(s.techs - before)
         _, card = draw(self.known, field, self.weights, self.noise(1, 12))
-        acquired = (card >= 0) & (tech > 0) & live
+        ordinary = tech
+        if hasattr(s, "yard"):
+            ordinary = tech - self.view(s.yard.completed - s.yard.previous)
+        acquired = (card >= 0) & (ordinary > 0) & live
         self.known |= (
             torch.arange(12, device=card.device) == card[..., None]
         ) & acquired[..., None]

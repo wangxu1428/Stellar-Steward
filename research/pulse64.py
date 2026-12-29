@@ -63,6 +63,11 @@ def pulse(seats, model, device="cuda", count=48):
             for j in (1, 2, 3)
         ],
         physics=y.physics.bincount(minlength=6).tolist(),
+        theses=y.theses.bincount(minlength=3).tolist(),
+        maximum_points=[
+            int((g.paths.points * (g.paths.route == j)).max()) for j in (1, 2, 3)
+        ],
+        outcomes=g.result.bincount(minlength=7).tolist(),
         blueprints=y.hull.bincount(minlength=5).tolist(),
         redispatched=int(y.committed.sum() // S),
         errors=int(g.error),

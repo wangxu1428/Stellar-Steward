@@ -52,7 +52,33 @@ class HullTests(unittest.TestCase):
         y.physics.fill_(4)
         self.assertFalse(p.needle_ready().any())
         y.physics.fill_(5)
+        self.assertFalse(p.needle_ready().any())
+        y.theses.fill_(2)
         self.assertTrue(p.needle_ready().all())
+
+    def test_theses_share_physics_and_gate_level_five(self):
+        g, y, s = example()
+        p = g.paths
+        p.route.fill_(GENESIS)
+        p.peak.fill_(3)
+        p.points.fill_(60000)
+        y.physics.fill_(4)
+        y.hull.fill_(3)
+        for i, price in enumerate((75000, 145000, 300000)):
+            y.begin(s, g.alive)
+            points = s.research * 0
+            points[:, 0] = (price - 1) * S
+            y.research(points, g.e.f.technology)
+            self.assertTrue((y.theses == i).all())
+            points[:, 0] = 2 * S
+            left = y.research(points, g.e.f.technology)
+            self.assertTrue((left[:, 0] == S).all())
+            self.assertTrue((y.research(points, g.e.f.technology) == points).all())
+            p.promote(g.alive, g.z + 1)
+            self.assertTrue((p.peak == (3 if i == 0 else 4)).all())
+            self.assertTrue((p.needle_ready() == (i == 2)).all())
+        self.assertTrue((p.points == 63000).all())
+        self.assertTrue((y.committed == 520000 * S).all())
 
     def test_war_minerals_and_losses(self):
         g, y, s = example()

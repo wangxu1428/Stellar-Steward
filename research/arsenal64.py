@@ -62,7 +62,7 @@ class Yard:
         self.active = z.bool()
         for key in (
             "physics hull fp hp completed special eaters claimed crisis_losses "
-            "committed spent_dark"
+            "committed spent_dark theses"
         ).split():
             setattr(self, key, z.clone())
 
@@ -93,13 +93,23 @@ class Yard:
         s.ships += grant
         s.fleet_start += grant
         self.update(s)
-        self.study = self.genesis & (self.physics <= self.level) & (self.physics < 5)
+        self.thesis = (
+            self.genesis & (self.level >= 3) & (self.physics == 4) & (self.theses < 2)
+        )
+        self.study = self.thesis | (
+            self.genesis & (self.physics <= self.level) & (self.physics < 5)
+        )
+        self.previous = self.completed.clone()
         need = torch.where(self.bio, (self.hull - 1).clamp_min(0) + 1, self.hull + 1)
         self.learn = (
             self.genesis & (self.level >= need) & (self.hull < 3 + self.bio.long())
         )
         self.topic = torch.where(self.bio, 1, 2)
-        self.fee = self.price[self.physics.clamp_max(4)]
+        self.fee = torch.where(
+            self.thesis,
+            (75000 + self.theses * 70000) * S,
+            self.price[self.physics.clamp_max(4)],
+        )
         self.kind = torch.where(self.nemesis, self.level.clamp_max(3), 0)
         self.kind = torch.where(
             self.genesis & (self.hull > 0),
@@ -125,13 +135,18 @@ class Yard:
         self.hp += other
         done = self.study & (self.fp >= self.fee)
         learned = self.learn & (self.hp >= 70000 * S)
-        self.physics += done
+        applied = done & self.thesis
+        self.physics += done & ~self.thesis
+        self.theses += applied
+        # One objective award per application. Random thesis side effects are unmodelled.
+        law = ((8000 - self.route.empires * 400 + 250) // 500 * 500).clamp_min(1000)
+        self.route.points += applied.reshape_as(self.route.points) * law
         self.hull += learned
         self.fp -= done * self.fee
         self.hp -= learned * (70000 * S)
         self.study &= ~done
         self.learn &= ~learned
-        self.completed = self.physics + self.hull
+        self.completed = self.physics + self.hull + self.theses
         self.committed += paid + other
         return (
             points
@@ -207,11 +222,18 @@ class Yard:
 
 class Route(Events):
     def needle_ready(self):
-        return (self.peak >= 4) & (self.yard.physics.reshape_as(self.peak) >= 5)
+        return (
+            (self.peak >= 4)
+            & (self.yard.physics.reshape_as(self.peak) >= 5)
+            & (self.yard.theses.reshape_as(self.peak) >= 2)
+        )
 
     def promote(self, active, tech):
         super().promote(active, tech)
         learned = self.yard.physics.reshape_as(self.peak)
+        learned = learned.minimum(
+            3 + (self.yard.theses.reshape_as(self.peak) >= 2).long()
+        )
         self.peak = torch.where(
             self.route == GENESIS, self.peak.minimum(learned), self.peak
         )
