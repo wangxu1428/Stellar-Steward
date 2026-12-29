@@ -10,6 +10,7 @@ import torch
 
 from .advisor60 import restore
 from .evolve63 import challenge, search
+from .plateau63 import finalists, panel
 
 
 def manifest(openings, weights):
@@ -21,6 +22,8 @@ def manifest(openings, weights):
         "rules63",
         "snapshot63",
         "league63",
+        "plateau63",
+        "paired63",
         "council62",
         "congress62",
         "paths61",
@@ -103,11 +106,25 @@ def main():
     )
     if len(history) != args.rounds:
         raise ValueError("cannot rewind a population")
-    elite = history[-1]["elite"][0]
-    result = challenge(seats, model, elite, args.device, offset, args.blocks)
+    last = history[-1]
+    candidates = finalists(last)
+    if len(candidates) == 1:
+        result = dict(mode="incumbent_only", reason="no tied or superior challenger")
+    elif last["wins"].count(max(last["wins"])) > 1:
+        result = panel(seats, model, last, args.device, offset, 4 * args.blocks)
+        result["mode"] = "all_tied"
+    else:
+        result = challenge(
+            seats, model, candidates[1], args.device, offset, args.blocks
+        )
+        result["mode"] = "single"
     with target.open("x") as f:
         json.dump(result, f, allow_nan=False)
-    print(json.dumps(result["overall"]))
+    print(
+        json.dumps(
+            result.get("overall", result.get("comparisons", result.get("reason")))
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -6,13 +6,29 @@ import torch
 
 from research.ablation63 import build
 from research.env60 import FEATURES
+from research.evolve63 import BASE
 from research.league63 import bind, unused_panel
 from research.objectives63 import Bounded
+from research.plateau63 import finalists
 from research.policy60 import Policy
 from research.train60 import demo
 
 
 class Training(unittest.TestCase):
+    def test_no_arbitrary_tiebreak(self):
+        a, b = [1] * 8, [2] * 8
+        self.assertEqual(
+            finalists(dict(population=[BASE, a, b], wins=[3, 3, 3])), [BASE, a, b]
+        )
+        self.assertEqual(
+            finalists(dict(population=[a, BASE, b], wins=[2, 4, 3])), [BASE]
+        )
+        self.assertEqual(
+            finalists(dict(population=[BASE, b, a], wins=[1, 3, 2])), [BASE, b]
+        )
+        with self.assertRaises(ValueError):
+            finalists(dict(population=[BASE, b, a], wins=[0, 0, 0]))
+
     def test_isolate(self):
         with TemporaryDirectory() as name:
             folder = Path(name)
