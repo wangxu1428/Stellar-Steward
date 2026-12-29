@@ -312,12 +312,17 @@ class Galaxy:
         gained = self.view(s.outposts - start_outposts).minimum(self.neutral) * live
         self.neutral -= gained
         self.land += gained
+        realm=getattr(s,"realm",None)
+        if realm is not None:
+            realm.resolve(self,field,live)
         tech = self.view(s.techs - before)
         _, card = draw(self.known, field, self.weights, self.noise(1, 12))
         ordinary = tech
         if hasattr(s, "yard"):
             ordinary = tech - self.view(s.yard.completed - s.yard.previous)
         acquired = (card >= 0) & (ordinary > 0) & live
+        if realm is not None:
+            acquired.zero_()
         self.known |= (
             torch.arange(12, device=card.device) == card[..., None]
         ) & acquired[..., None]
@@ -332,6 +337,8 @@ class Galaxy:
         )
         self.auction(live, (industry == 4) | (path.route == GENESIS))
         power = 100 + arms * 30 + self.view(s.techs).clamp_max(110)
+        if realm is not None:
+            power=realm.power(self)
         fleet = self.starting + self.view(s.ships)
         if hasattr(s, "yard"):
             power = s.yard.power(self, power, fleet)
@@ -344,11 +351,14 @@ class Galaxy:
         hazard = self.hazard > 0
         aim = self.noise(2, 1)[:, 0, 0] % self.n
         world = self.land * live
-        self.hazard, lost, destroyed, contributed = invade(
-            self.hazard, fleet, power, world, commit, aim, 2500 * self.scale
-        )
-        if self.campaign is not None:
-            self.campaign.respond(self, hazard)
+        if realm is not None:
+            lost,destroyed,contributed=realm.fronts.battle(self,fleet,power,world,commit)
+        else:
+            self.hazard, lost, destroyed, contributed = invade(
+                self.hazard, fleet, power, world, commit, aim, 2500 * self.scale
+            )
+            if self.campaign is not None:
+                self.campaign.respond(self, hazard)
         if hasattr(s, "yard"):
             s.yard.crisis_losses += lost.flatten()
         self.losses(lost)
@@ -372,7 +382,7 @@ class Galaxy:
         self.war = attack | attack.transpose(1, 2)
         self.stats["allies"] += pact.sum(2)
         # A task force sent to the crisis cannot fight a second battle this interval.
-        deployed = (fleet * commit // 100) * hazard[:, None]
+        deployed = (fleet * commit // 100) * hazard[:, None] * active[:,None]
         home = (fleet - deployed) * live
         boss = (
             (path.route == BEAST)
@@ -400,6 +410,8 @@ class Galaxy:
         seized = change.clamp_min(0)
         self.stats["attacks"] += attack.any(2)
         self.stats["captured"] += seized
+        if realm is not None:
+            realm.objectives(self,live,change,killed)
         available = (home - losses).clamp_min(0)
         # Devour at most two owned systems per turn. No free dark matter.
         eat = (path.route == NEMESIS) & (path.peak == 4) & invest.bool() & live
@@ -451,6 +463,8 @@ class Galaxy:
         tech_power = (
             self.view((2200 * levels + 275 * levels * (levels - 1)).sum(1)) // 100
         )
+        if realm is not None:
+            tech_power=self.view(realm.science.value)//100
         economy = self.view(surplus) * (100 + econ * 5) // (60 * S * 100)
         base = visible(economy.double(), tech_power, self.land, self.view(s.worlds))
         base = base + self.view(s.population).double() * 0.02
@@ -464,8 +478,10 @@ class Galaxy:
         self.score = torch.where(active[:, None], score, self.score)
         self.turn += 1
         code, won = finish(
-            self.land, score, special, self.turn == self.turns, self.hazard
+            self.land, score, special, self.turn == self.turns and not getattr(realm,"survival",False), self.hazard
         )
+        if realm is not None and self.turn==self.turns:
+            code=torch.where(code==0,4,code)
         self.winners |= won & active[:, None]
         self.ended += self.turn * active * (code > 0)
         self.result = torch.where(active, code, self.result)

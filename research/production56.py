@@ -152,6 +152,8 @@ def service(b,s,f,freeze):
     f[:,1,11,6]+=ships*250
     if hasattr(s,"navy"):
         f[:,1,11,:8]+=s.navy.extra(b,s,freeze.upkeep)
+    if hasattr(s,"realm"):
+        s.realm.charge(b,s,f)
     f[:,1,11]=torch.where(freeze.upkeep[:,None],b.service,f[:,1,11])
     # A station bundle represents several deposits. Survey and payments live
     # in the queue model. Grand Admiral affects extraction on finished sites.
@@ -190,6 +192,8 @@ def convert(f,b,freeze):
 
 def accounts(b,s,stock,freeze):
     flow=service(b,s,payroll(b,s,freeze),freeze)
+    if hasattr(s,"realm"):
+        s.realm.income(b,s,flow)
     room=available_inputs(flow,stock)
     production=fund(flow,stock,3,5,available=room)
     labs=fund(flow,stock,5,6,available=room)

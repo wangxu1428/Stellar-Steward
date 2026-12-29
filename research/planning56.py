@@ -117,7 +117,8 @@ def site_plan(b,s,f):
 
 def ship_plan(b,s,f):
     # Market demand and admission share the same actual lanes and priorities.
-    free=(s.ship_clock==0)&(s.lanes<(b.shipyards+s.bases)[:,None])&(s.ship_gate==0)[:,None]
+    lanes=getattr(s,"yard_lanes",s.lanes)
+    free=(s.ship_clock==0)&(lanes<(b.shipyards+s.bases)[:,None])&(s.ship_gate==0)[:,None]
     available=free.any(1)
     active=(s.transit_wait==0)&(s.develop_wait==0)&(s.ship_work!=2).all(1)
     colony=available&(s.colony_start<(s.outposts+3)//5)&~f.colonies&active
@@ -147,6 +148,8 @@ def start_surface(b,s,f,stock):
     start=need&free.any(1)&(stock[:,1]>=price+reserve)
     role=(pick*(s.roles+1)).sum(1)*start
     duration=(pick*s.days).sum(1)+expansion*4
+    if hasattr(s,"realm"):
+        duration=s.realm.duration(duration,24)
     s.site_clock,s.site_work=admit(free,role,duration,s.site_clock,s.site_work)
     s.surface_start+=start
     return price*start
@@ -208,10 +211,15 @@ def start_ships(b,s,f,stock):
     if yard is not None:
         tag+=upgraded.long()
         duration=torch.where(upgraded,yard.duration,duration)
+    if hasattr(s,"realm"):
+        duration=s.realm.duration(duration,9)
     s.ship_clock,s.ship_work=admit(free,tag,duration,s.ship_clock,s.ship_work)
     s.fleet_start+=tag==1
     s.support_start+=attendant
     s.colony_start+=launch
+    if hasattr(s,"realm"):
+        extra=s.realm.reinforce(s,stock,free,fleet,rate,reserve,duration)
+        return rate*fleet+extra,price,attendant*b.hull*S
     return rate*fleet,price,attendant*b.hull*S
 
 
@@ -235,6 +243,8 @@ def pay(b,s,f,stock):
     s.army+=army
     fee=tradition_cost(s.picks,torch.ones_like(s.picks),s.size)
     adopt=(stock[:,7]>=fee)&~f.tradition&(s.picks<42)
+    if hasattr(s,"realm"):
+        adopt &= (s.picks!=18)|s.realm.ascend
     bills[:,8,7]=adopt*fee
     s.picks+=adopt
     stock[:,7]-=bills[:,8,7]
@@ -291,6 +301,8 @@ def staff(b,s,f,arrived,net,missing):
     shortage=(s.consecutive[:,:5]>0).any(1)
     s.stress=(s.stress+shortage*2-(~shortage).long()).clamp(0,12)
     growth=s.population*(105+30*b.hive.long())+s.worlds*120000+b.machine_origin*120000
+    if hasattr(s,"realm"):
+        growth=growth*(1000+s.realm.fx[:,25])//1000
     s.growth_carry+=growth*(24-s.stress)*(~f.growth)//24
     new=s.growth_carry//S
     s.growth_carry%=S
@@ -313,6 +325,11 @@ def staff(b,s,f,arrived,net,missing):
     s.jobs[:,8]-=hires.sum(1)
     s.size=b.initial[:,2]+(s.population-b.population)//200+10*s.colonies+s.outposts+s.finished//2
     points=net[:,8:].clamp_min(0)
+    if hasattr(s,"realm"):
+        s.size=s.realm.size(b,s)
+        s.research+=s.yard.research(points*(1000+s.realm.fx[:,0,None])//1000,f.technology)
+        s.techs=s.tech_level.sum(1)+s.yard.completed
+        return
     if hasattr(s,"yard"):
         points=s.yard.research(points,f.technology)
     s.research+=points

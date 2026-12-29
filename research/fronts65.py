@@ -1,0 +1,99 @@
+"""Separate pressure scenarios, in fleet equivalents. These magnitudes are experimental."""
+
+import torch
+
+from .invasion61 import invade
+
+NAMES = ("contingency", "prethoryn", "awakened")
+
+
+class Fronts:
+    def __init__(self, g, c, enabled):
+        self.c = c
+        z = g.hazard
+        self.enabled = enabled
+        self.hp = z.new_zeros((len(z), 3))
+        self.stage = self.hp.clone()
+        self.arrival = self.hp.clone()
+        self.cleared = self.hp.clone()
+        self.loss = self.hp.clone()
+        self.aid = self.hp.clone()
+        self.taken = self.hp.clone()
+        self.strength = z.new_tensor([32000, 14000, 8500])
+        self.growth = z.new_tensor([2500, 3100, 650])
+        self.timing = torch.stack([c.arrival, (c.arrival + 6).clamp_max(54), z + 32], 1)
+        self.factor = torch.stack([g.scale, g.scale, z + 1], 1)
+
+    def arrive(self, g, active):
+        fresh = (
+            (self.timing == g.turn)
+            & (self.stage == 0)
+            & active[:, None]
+            & (self.factor > 0)
+        )
+        if not self.enabled:
+            fresh[:, 1:] = False
+        self.stage += fresh
+        self.arrival += fresh * (2200 + 5 * g.turn)
+        self.hp += fresh * self.factor * self.strength
+        g.hazard = self.hp.sum(1)
+        self.c.start = self.arrival[:, 0]
+
+    def battle(self, g, fleet, power, world, commit):
+        # No deployed hull may be committed to two fronts or to home defense.
+        active = (self.hp > 0) & (g.result == 0)[:, None]
+        count = active.sum(1).clamp_min(1)
+        sent = (fleet * commit // 100) * active.any(1)[:, None]
+        rank = active.long().cumsum(1) - 1
+        allot = (
+            sent[:, :, None] // count[:, None, None]
+            + (sent[:, :, None] % count[:, None, None] > rank[:, None, :])
+        ) * active[:, None, :]
+        g.error = g.error.maximum((allot.sum(2) - sent).abs().max())
+        dead = sent * 0
+        seized = sent * 0
+        credit = sent * 0
+        for i in range(3):
+            target = g.noise(140 + i, 1)[:, 0, 0] % g.n
+            left = (world - seized).clamp_min(0)
+            if i == 2:
+                target = left.argmax(1)
+            target = torch.where(
+                left.gather(1, target[:, None])[:, 0] > 0, target, left.argmax(1)
+            )
+            new, loss, damage, paid = invade(
+                self.hp[:, i] * active[:, i],
+                allot[:, :, i],
+                power,
+                world,
+                commit * 0 + 100,
+                target,
+                self.factor[:, i] * self.growth[i],
+            )
+            damage = damage.minimum(left)
+            dead += loss
+            seized += damage
+            credit += paid
+            self.loss[:, i] += loss.sum(1)
+            self.aid[:, i] += paid.sum(1)
+            self.taken[:, i] += damage.sum(1)
+            won = active[:, i] & (new == 0)
+            if i == 0:
+                reveal = won & (self.stage[:, i] == 1)
+                new += reveal * 16000 * g.scale
+                self.c.broken += 4 * reveal + (won & ~reveal).long()
+                won = won & ~reveal
+                self.stage[:, i] += reveal
+            elif i == 1:
+                # Surviving infestations replenish the swarm until the queen is defeated.
+                reveal = won & (self.stage[:, i] == 1)
+                new += reveal * 8000 * g.scale
+                new += damage.sum(1) * 600 * g.scale
+                won = won & ~reveal
+                self.stage[:, i] += reveal
+            self.cleared[:, i] += won * (2205 + 5 * g.turn)
+            self.stage[:, i] += won
+            self.hp[:, i] = torch.where(active[:, i], new, self.hp[:, i])
+        self.c.end = self.cleared[:, 0]
+        g.hazard = self.hp.sum(1)
+        return dead, seized, credit
