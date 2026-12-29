@@ -3,6 +3,7 @@
 import argparse
 import json
 import lzma
+import random
 import time
 from pathlib import Path
 
@@ -16,6 +17,26 @@ from .tactics61 import TYPES
 from .world61 import ENDS, Galaxy
 
 
+def assign(seats, seed):
+    """Balance style x goal inside a 16-seat game, shuffle programs independently."""
+    rng = random.Random(seed)
+    jobs = [(i % 4, (i // 4 + i) % 4) for i in range(len(seats))]
+    rng.shuffle(jobs)
+    programs = [0] * len(seats)
+    for hive in (True, False):
+        ids = [
+            i
+            for i, s in enumerate(seats)
+            if (s["authority"] == "auth_hive_mind") == hive
+        ]
+        rng.shuffle(ids)
+        options = [1, 2] if hive else [1, 2, 3, 4]
+        rng.shuffle(options)
+        for j, i in enumerate(ids):
+            programs[i] = options[j % len(options)]
+    return [(style, goal, p) for (style, goal), p in zip(jobs, programs, strict=True)]
+
+
 @torch.inference_mode()
 def congress(seats, model, *, seeds=12, seed=1437, device="cpu", turns=60):
     if seeds < 1 or len(seats) < 4:
@@ -26,14 +47,11 @@ def congress(seats, model, *, seeds=12, seed=1437, device="cpu", turns=60):
     layout = index // width
     case = index // 2 % len(SCENARIOS)
     assisted = index % 2 == 1
-    chair = torch.arange(n, device=device)[None, :]
-    style = (chair + layout[:, None]) % 4
-    objective = ((chair // 4) + layout[:, None] + chair * 3) % 4
+    lineups = index.new_tensor([assign(seats, seed + i) for i in range(seeds)])
+    style, objective, pref = lineups[layout].unbind(-1)
     hive = torch.tensor(
         [s["authority"] == "auth_hive_mind" for s in seats], device=device
     )[None, :]
-    pref = (chair + layout[:, None] * 3 + chair // 4) % 4 + 1
-    pref = torch.where(hive, 1 + pref % 2, pref)
     # Synthetic program flags, kept fixed between assisted and control rows.
     profiles = dict(
         enabled=(case < 2)[:, None, None],

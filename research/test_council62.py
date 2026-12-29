@@ -2,7 +2,7 @@ import unittest
 
 import torch
 
-from research.congress62 import congress
+from research.congress62 import assign, congress
 from research.council62 import Campaign
 from research.env60 import FEATURES
 from research.industrial56 import S
@@ -30,6 +30,20 @@ def example():
 
 
 class CampaignTests(unittest.TestCase):
+    def test_crossed_roster(self):
+        seats = [
+            {"authority": "auth_hive_mind" if i < 3 else "auth_democratic"}
+            for i in range(16)
+        ]
+        seen = set()
+        for seed in range(32):
+            profile = assign(seats, seed)
+            self.assertEqual(profile, assign(seats, seed))
+            self.assertEqual(len(set((t, g) for t, g, p in profile)), 16)
+            self.assertTrue(all(p <= 2 for t, g, p in profile[:3]))
+            seen.update(profile)
+        self.assertEqual(len(seen), 64)
+
     def test_all_seats_and_no_dead_orders(self):
         g, c = example()
         g.alive[1, 0] = False
